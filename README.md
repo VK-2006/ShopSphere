@@ -66,3 +66,7 @@ ShopSphere can run as a single Express Vercel Function with files in `public/` s
 5. To seed the remote database, temporarily set the Atlas URI and optional admin credentials in a private local `.env` file and run `npm run seed`. Restore your local development URI afterwards. Never commit the file or upload credentials to GitHub.
 
 The cloud database is independent of your laptop's database. There is intentionally no automatic demo/admin seeding on deployment. Vercel's per-instance memory rate limiter is best-effort only; shared rate limits, transactional checkout, security review and production monitoring are necessary before accepting real orders or customer data.
+
+## Storefront experience
+
+The responsive storefront uses an editorial ivory/graphite/copper palette, light and dark themes, product quick-view dialogs, category chips and search, animated cart/wishlist indicators, accessible notifications, loading skeletons, and reduced-motion support. Sample product photography is AI-generated illustration rather than verified photographs of real merchandise. New catalog items without a corresponding sample image display a neutral placeholder. All customer operations still use the original Express/MongoDB API.

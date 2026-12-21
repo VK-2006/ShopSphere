@@ -2,25 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShopSphere | Everyday essentials</title>
+<meta name="theme-color" content="#f8f6f1">
+<title>ShopSphere | Good design for everyday living</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
-<header><a class="brand" href="/">Shop<span>Sphere</span></a><nav>
-<button data-view="catalog">Shop</button><button data-view="wishlist">Wishlist</button><button data-view="cart">Cart</button><button data-view="orders">Orders</button><button id="admin-nav" data-view="admin" hidden>Admin</button><button id="theme" aria-label="Toggle dark mode">Theme</button><button id="account">Sign in</button>
-</nav></header>
-<main>
-<p id="notice" role="status"></p>
-<section id="catalog">
-<div class="hero"><p>THE EVERYDAY COLLECTION</p><h1>Find something<br>you'll love.</h1><p>Essentials for your space, your style and your everyday.</p></div>
-<div class="toolbar"><h2>Explore products</h2><form id="filters"><input name="search" placeholder="Search products" aria-label="Search products"><select name="category" aria-label="Category"><option value="">All categories</option><option>Accessories</option><option>Electronics</option><option>Home</option><option>Fashion</option></select><select name="sort" aria-label="Sort"><option value="newest">Latest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><button>Search</button></form></div>
-<div id="products" class="grid"></div><div class="pagination"><button id="previous">Previous</button><span id="page"></span><button id="next">Next</button></div>
-</section>
-<section id="auth" hidden><h1>Welcome to ShopSphere</h1><div class="grid"><form id="login" class="panel"><h2>Sign in</h2><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button>Sign in</button></form><form id="register" class="panel"><h2>Create account</h2><label>Name<input name="name" required maxlength="80"></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="10" required></label><button>Register</button></form></div></section>
-<section id="wishlist" hidden><h1>Your wishlist</h1><div id="saved" class="grid"></div></section>
-<section id="cart" hidden><h1>Your cart</h1><div id="cart-items"></div><h2 id="cart-total"></h2><form id="checkout" class="panel"><h2>Delivery</h2><label>Address<textarea name="address" required minlength="10" maxlength="500"></textarea></label><p>Payment: Cash on delivery</p><button>Place order</button></form></section>
-<section id="orders" hidden><h1>Your orders</h1><div id="order-list"></div></section>
-<section id="admin" hidden><h1>Store dashboard</h1><p id="stats"></p><form id="product-form" class="panel"><h2>Add or edit product</h2><input name="id" type="hidden"><label>Name<input name="name" required></label><label>Description<textarea name="description" required></textarea></label><label>Category<input name="category" required></label><label>Price (INR)<input name="price" type="number" min="0" step=".01" required></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><button>Save product</button><button type="reset">Reset</button></form><h2>Catalog</h2><div id="admin-products"></div><h2>Orders</h2><div id="admin-orders"></div></section>
-</main><footer>ShopSphere · Full-stack learning project</footer>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="ShopSphere home"><span class="brand-mark" aria-hidden="true">S</span><span>Shop<span class="brand-accent">Sphere</span></span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <button class="nav-link active" data-view="catalog">Shop</button>
+      <button class="nav-link" id="collection-nav">Collections</button>
+      <button class="nav-link" data-view="orders">Orders</button>
+      <button id="admin-nav" class="nav-link" data-view="admin" hidden>Dashboard</button>
+    </nav>
+    <div class="nav-actions">
+      <button class="icon-button" id="theme" aria-label="Switch to dark mode" title="Toggle theme">☾</button>
+      <button class="icon-button count-button" data-view="wishlist" aria-label="Wishlist" title="Wishlist"><span aria-hidden="true">♡</span><span id="wish-count" class="count" hidden>0</span></button>
+      <button class="cart-nav count-button" data-view="cart" aria-label="Shopping bag"><span>Bag</span><span id="cart-count" class="count" aria-label="Cart items">0</span></button>
+      <button class="account-button" id="account">Sign in</button>
+    </div>
+  </div>
+</header>
+<main id="main">
+  <div id="notice" class="toast" role="status" aria-live="polite" hidden><span class="toast-mark" aria-hidden="true">✓</span><span id="notice-message"></span><button id="dismiss-toast" class="plain-icon" aria-label="Dismiss notification">×</button></div>
+  <section id="catalog" class="page">
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="tiny-dot"></span> The everyday collection</p>
+        <h1>Good design.<br><em>Better days.</em></h1>
+        <p class="hero-description">Thoughtfully selected essentials for the way you live, work and unwind.</p>
+        <div class="hero-actions"><button id="explore" class="primary-button">Explore collection <span aria-hidden="true">↗</span></button><button id="hero-category" class="text-button">Shop electronics <span aria-hidden="true">→</span></button></div>
+      </div>
+      <div class="hero-media">
+        <div class="hero-image artwork headphones" role="img" aria-label="Illustration of premium charcoal wireless headphones"></div>
+        <div class="hero-tag"><span class="hero-tag-icon" aria-hidden="true">♫</span><span><small>Featured pick</small><strong>Wireless headphones</strong></span><span aria-hidden="true">↗</span></div>
+      </div>
+    </div>
+    <div class="service-strip" aria-label="Shopping options">
+      <span><i aria-hidden="true">◈</i> Curated essentials</span><span><i aria-hidden="true">✓</i> Cash on delivery</span><span><i aria-hidden="true">♡</i> Save your favourites</span>
+    </div>
+    <div id="collection" class="collection">
+      <div class="section-heading"><div><p class="eyebrow">Discover the collection</p><h2>Find your next favourite.</h2></div><span class="result-count" id="result-count" aria-live="polite">Loading items…</span></div>
+      <div class="catalog-controls">
+        <div class="category-tabs" role="group" aria-label="Filter by category">
+          <button class="chip selected" data-category="" aria-pressed="true">All products</button>
+          <button class="chip" data-category="Accessories" aria-pressed="false">Accessories</button>
+          <button class="chip" data-category="Electronics" aria-pressed="false">Electronics</button>
+          <button class="chip" data-category="Home" aria-pressed="false">Home</button>
+          <button class="chip" data-category="Fashion" aria-pressed="false">Fashion</button>
+        </div>
+        <form id="filters" class="filters"><input name="category" type="hidden" value=""><div class="search-field"><span aria-hidden="true">⌕</span><input name="search" placeholder="Search collection" aria-label="Search products"><button type="submit" class="search-submit" aria-label="Search">→</button></div><select name="sort" aria-label="Sort products"><option value="newest">Latest arrivals</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></form>
+      </div>
+      <div id="products" class="grid product-grid" aria-live="polite"></div>
+      <div class="pagination"><button id="previous" class="secondary-button">← Previous</button><span id="page"></span><button id="next" class="secondary-button">Next →</button></div>
+    </div>
+  </section>
+  <section id="auth" class="page auth-layout" hidden>
+    <aside class="auth-art"><p class="eyebrow">Your own little collection</p><h1>Make it<br><em>yours.</em></h1><p>Save favourites, manage your bag and keep track of orders.</p><div class="artwork backpack" role="img" aria-label="Illustration of a canvas backpack"></div></aside>
+    <div class="auth-main"><div class="auth-tabs" role="group" aria-label="Account options"><button class="chip selected" id="login-tab" aria-pressed="true">Sign in</button><button class="chip" id="register-tab" aria-pressed="false">Create account</button></div>
+      <form id="login" class="panel auth-form"><h1>Welcome back.</h1><p class="muted">Sign in to your ShopSphere account.</p><label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="Enter your password"></label><button class="primary-button">Sign in →</button></form>
+      <form id="register" class="panel auth-form" hidden><h1>Join ShopSphere.</h1><p class="muted">Create an account to start your collection.</p><label>Name<input name="name" required maxlength="80" autocomplete="name" placeholder="Your name"></label><label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" minlength="10" required autocomplete="new-password" placeholder="At least 10 characters"></label><button class="primary-button">Create account →</button></form>
+    </div>
+  </section>
+  <section id="wishlist" class="page" hidden><div class="page-heading"><p class="eyebrow">Keep what you love</p><h1>Your wishlist.</h1><button class="text-button" data-view="catalog">← Continue exploring</button></div><div id="saved" class="grid product-grid"></div></section>
+  <section id="cart" class="page" hidden><div class="page-heading"><p class="eyebrow">Your selection</p><h1>Shopping bag.</h1><button class="text-button" data-view="catalog">← Continue shopping</button></div><div class="cart-layout"><div id="cart-items" class="cart-items"></div><aside class="checkout-area"><div class="panel summary"><h2>Order summary</h2><div class="summary-line"><span>Subtotal</span><strong id="cart-total">₹0</strong></div><div class="summary-line"><span>Payment method</span><strong>Cash on delivery</strong></div></div><form id="checkout" class="panel"><h2>Delivery details</h2><label>Delivery address<textarea name="address" required minlength="10" maxlength="500" autocomplete="street-address" placeholder="House, street, city and postal code"></textarea></label><button class="primary-button">Place demo order →</button><p class="muted small">This is a learning project; no real payment or delivery is processed.</p></form></aside></div></section>
+  <section id="orders" class="page" hidden><div class="page-heading"><p class="eyebrow">Your account</p><h1>Order history.</h1></div><div id="order-list" class="orders-grid"></div></section>
+  <section id="admin" class="page" hidden><div class="page-heading"><p class="eyebrow">Store management</p><h1>Dashboard.</h1></div><div id="stats" class="stats-grid"></div><div class="admin-layout"><form id="product-form" class="panel"><h2>Add or edit product</h2><input name="id" type="hidden"><label>Name<input name="name" required maxlength="120"></label><label>Description<textarea name="description" required maxlength="2000"></textarea></label><label>Category<input name="category" required maxlength="50"></label><label>Price (INR)<input name="price" type="number" min="0" step=".01" required></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><div class="form-actions"><button class="primary-button">Save product</button><button type="reset" class="secondary-button">Reset</button></div></form><div><h2>Catalog</h2><div id="admin-products"></div></div></div><h2>Orders</h2><div id="admin-orders" class="orders-grid"></div></section>
+</main>
+<dialog id="quick-view" class="quick-view"><div id="quick-content"></div><button id="close-quick" class="plain-icon modal-close" aria-label="Close product details">×</button></dialog>
+<footer><div class="footer-inner"><div><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Shop<span class="brand-accent">Sphere</span></span></a><p>Everyday essentials, thoughtfully selected.</p></div><div class="footer-links"><button data-view="catalog">Shop</button><button data-view="wishlist">Wishlist</button><button data-view="orders">Orders</button></div><p class="footer-note">Demo storefront · No real sales</p></div></footer>
 </body></html>
