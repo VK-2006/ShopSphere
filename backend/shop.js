@@ -1,6 +1,6 @@
 const router = require('express').Router();
-const { Product, User, Order } = require('./models');
-const { protect, admin, fail } = require('./utils');
+const { Product, User, Order, Contact } = require('./models');
+const { protect, admin, fail, validEmail } = require('./utils');
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 router.get('/products', async (req, res) => {
   const { search = '', category = '', sort = 'newest' } = req.query;
@@ -38,7 +38,26 @@ router.delete('/products/:id', protect, admin, async (req,res) => {
   const product = await Product.findByIdAndUpdate(req.params.id,{active:false});
   if (!product) fail(404,'Product not found'); res.json({message:'Product archived'});
 });
+const contactTopics=['Order question','Account help','Product question','Feedback','Other'];
+router.post('/contact', require('express-rate-limit')({windowMs:15*60*1000,limit:10,standardHeaders:true,legacyHeaders:false,message:{message:'Too many messages. Please try again later.'}}), async(req,res)=>{
+  const {name,email,topic,message}=req.body||{};
+  if(typeof name!=='string'||!name.trim()||name.trim().length>80||!validEmail(email)||
+      !contactTopics.includes(topic)||typeof message!=='string'||message.trim().length<10||message.trim().length>2000)fail(400,'Enter your name, a valid email, topic and message (10–2000 characters)');
+  const entry=await Contact.create({name:name.trim(),email:email.trim().toLowerCase(),topic,message:message.trim()});
+  res.status(201).json({reference:String(entry._id),message:'Your message has been saved to the support inbox.'});
+});
 router.use(protect);
+router.get('/admin/contact',admin,async(req,res)=>{
+  const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
+  const [messages,total]=await Promise.all([Contact.find().sort({createdAt:-1,_id:-1}).skip((page-1)*20).limit(20).lean(),Contact.countDocuments()]);
+  res.json({messages,page,pages:Math.max(1,Math.ceil(total/20)),total});
+});
+router.patch('/admin/contact/:id',admin,async(req,res)=>{
+  if(!['new','resolved'].includes(req.body?.status))fail(400,'Invalid support status');
+  const message=await Contact.findByIdAndUpdate(req.params.id,{$set:{status:req.body.status}},{new:true,runValidators:true});
+  if(!message)fail(404,'Message not found');
+  res.json({status:message.status});
+});
 router.get('/cart', async (req,res) => res.json((await User.findById(req.user.id).populate('cart.product')).cart));
 router.put('/cart/:id', async (req,res) => {
   const q = req.body.quantity;

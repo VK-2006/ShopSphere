@@ -1,7 +1,7 @@
 // ShopSphere storefront: vanilla JavaScript, same-origin REST API, in-memory JWT.
 const $ = id => document.getElementById(id);
 let token = '', user = null, page = 1, pages = 1, refreshing, toastTimer;
-let adminPage=1,adminSearch='';
+let adminPage=1,adminSearch='',supportPage=1;
 let otpChallenge='', otpType='login', otpInterval, otpExpires=0, otpEmail='', otpResendAt=0, otpSending=false;
 let authBoot;
 const catalogCache=new Map(), catalogPending=new Map();
@@ -38,11 +38,16 @@ function artwork(p){const photo=variantImage(p);if(photo)return photo;const key=
 function setCount(el,count,hide=false){const changed=el.textContent!==String(count);el.textContent=count;el.hidden=hide&&!count;if(changed){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}}
 function getGuestTheme(){try{return localStorage.getItem('shopsphere-theme')||'light'}catch{return 'light'}}
 function updateUI(){
-  $('account').textContent=user?'Sign out':'Sign in';$('account').title=user?'Signed in as '+user.name:'Sign in';
+  $('account').textContent=user?'My profile':'Sign in';$('account').title=user?'Signed in as '+user.name:'Sign in';
   $('admin-nav').hidden=user?.role!=='admin';
   const dark=(user?.theme||getGuestTheme())==='dark';
   document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'☀':'☾';$('theme').setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
   setCount($('cart-count'),bagCount);setCount($('wish-count'),savedIds.size,true);
+  $('profile-bag').textContent='('+bagCount+')';$('profile-wishes').textContent='('+savedIds.size+')';
+  $('profile-bag-stat').textContent=bagCount;$('profile-wish-stat').textContent=savedIds.size;
+  $('profile-theme-stat').textContent=dark?'Dark':'Light';
+  $('profile-light').setAttribute('aria-pressed',String(!dark));$('profile-dark').setAttribute('aria-pressed',String(dark));
+  if(!user){$('profile-form').reset();$('password-form').reset();$('profile-name').textContent='Your account';$('profile-email').textContent='';$('profile-role').textContent='';$('profile-since').textContent='';$('profile-avatar').textContent='S';$('support-list').replaceChildren();}
 }
 function session(data){token=data.accessToken;user=data.user;updateUI()}
 async function refresh(){
@@ -54,13 +59,17 @@ async function refresh(){
 async function api(path,{method='GET',body}={},retry=true){
   const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
   if(r.status===401&&retry&&!['/auth/login','/auth/register','/auth/refresh','/auth/logout','/auth/verify-otp','/auth/resend-otp','/auth/config'].includes(path)){
-    try{await refresh()}catch{token='';user=null;bagCount=0;savedIds.clear();updateUI();show('auth');throw Error('Please sign in')}
+    try{await refresh()}catch{clearAccount();show('auth');throw Error('Please sign in')}
     return api(path,{method,body},false)
   }
   let data;try{data=await r.json()}catch{throw Error('The server is temporarily unavailable. Please try again.')}
   if(!r.ok)throw Error(data.message||'Request failed');return data;
 }
+const publicViews=new Set(['catalog','about','contact','auth']);
+const availableViews=new Set([...publicViews,'profile','wishlist','cart','orders','admin']);
 function show(id){
+  if(!availableViews.has(id))id='catalog';
+  if(location.hash!=='#'+id)history.pushState(null,'','#'+id);
   document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll('.main-nav [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===id));
   window.scrollTo({top:0,behavior:'instant'});
@@ -77,13 +86,16 @@ async function syncAccount(){
   bagCount=items.reduce((sum,i)=>sum+i.quantity,0);savedIds=new Set(saved.filter(Boolean).map(p=>String(p._id)));updateUI();updateSavedButtons();
 }
 async function view(id){
-  if(id!=='catalog'&&!requireAccount(id))return;
+  if(!availableViews.has(id))id='catalog';
+  if(!publicViews.has(id)){await authBoot;if(!requireAccount(id))return;}
+  if(id==='admin'&&user?.role!=='admin'){show('profile');renderProfile();notify('Administrator access required',true);return;}
   show(id);notify('');
   if(id==='catalog')await catalog();
+  if(id==='profile')renderProfile();
   if(id==='cart')await cart();
   if(id==='wishlist')await wishlist();
   if(id==='orders')renderOrders($('order-list'),await api('/orders'));
-  if(id==='admin')await dashboard();
+  if(id==='admin'){await dashboard();await supportInbox();}
 }
 function empty(title,message,action=true){const e=node('div',undefined,'empty');e.append(node('div','◇','empty-icon'),node('h2',title),node('p',message));if(action)e.append(button('Explore the collection →',()=>view('catalog'),'primary-button'));return e}
 function skeletons(){return Array.from({length:4},()=>{const s=node('div',undefined,'skeleton');s.setAttribute('aria-hidden','true');s.append(node('div',undefined,'skeleton-photo'),node('span'),node('span'),node('span'));return s})}
@@ -205,7 +217,7 @@ async function resetFilters(){ $('filters').reset();updateCategory('');page=1;aw
 async function jumpToCollection(category){show('catalog');if(category!==undefined){updateCategory(category);page=1;await catalog()}else if(!$('products').children.length)await catalog();$('collection').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
 async function wishlist(){const items=(await api('/wishlist')).filter(Boolean);savedIds=new Set(items.map(p=>String(p._id)));updateUI();$('saved').replaceChildren(...items.map(productCard));if(!items.length)$('saved').append(empty('Nothing saved yet','Tap the heart on a product to keep it here.'))}
 async function cart(){
-  const items=await api('/cart');let total=0;bagCount=items.reduce((n,i)=>n+i.quantity,0);updateUI();
+  const items=await api('/cart');if(!$('checkout').elements.address.value&&user?.address)$('checkout').elements.address.value=user.address;let total=0;bagCount=items.reduce((n,i)=>n+i.quantity,0);updateUI();
   const rows=items.map(i=>{
     const p=i.product,row=node('article',undefined,'line cart-line'),details=node('div',undefined,'line-details'),end=node('div',undefined,'line-end');
     if(p)total+=p.pricePaise*i.quantity;details.append(node('span',p?.category||'Unavailable','tag'),node('strong',p?.name||'Unavailable product'),node('span',p?money(p.pricePaise)+' each':'Unavailable','muted'));
@@ -227,8 +239,54 @@ async function dashboard(){
 function form(id,fn){$(id).addEventListener('submit',e=>{e.preventDefault();const f=e.currentTarget,submit=f.querySelector('button[type="submit"],button:not([type])'),isAuth=['login','register','otp-form'].includes(id);run(async()=>{if(submit)submit.disabled=true;if(isAuth)$('auth-error').hidden=true;try{await fn(Object.fromEntries(new FormData(f)),f)}catch(e){if(isAuth){$('auth-error').textContent=e.message;$('auth-error').hidden=false}else throw e}finally{if(submit)submit.disabled=false}})})}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>run(()=>view(b.dataset.view))));
 document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>run(async()=>{updateCategory(b.dataset.category);page=1;await catalog()})));
-$('account').addEventListener('click',()=>run(async()=>{if(!user){wantedView='catalog';switchAuth('login');show('auth');return}await api('/auth/logout',{method:'POST'});user=null;token='';savedIds.clear();bagCount=0;updateUI();await view('catalog');notify('Signed out')}));
-$('theme').addEventListener('click',()=>run(async()=>{const theme=document.body.classList.contains('dark')?'light':'dark';if(!user){try{localStorage.setItem('shopsphere-theme',theme)}catch{document.body.classList.toggle('dark',theme==='dark');return}}else user=await api('/auth/theme',{method:'PATCH',body:{theme}});updateUI()}));
+function clearAccount(){user=null;token='';savedIds.clear();bagCount=0;$('checkout').reset();$('saved').replaceChildren();$('cart-items').replaceChildren();$('order-list').replaceChildren();updateUI();}
+async function signOut(){await api('/auth/logout',{method:'POST'});clearAccount();await view('catalog');notify('Signed out')}
+$('account').addEventListener('click',()=>run(()=>view('profile')));
+$('sign-out').onclick=()=>run(signOut);
+function renderProfile(){
+  if(!user)return;
+  $('profile-name').textContent=user.name;$('profile-email').textContent=user.email;$('profile-role').textContent=user.role==='admin'?'Administrator':'Customer';
+  $('profile-avatar').textContent=user.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]||'').join('').toUpperCase();
+  $('profile-since').textContent=user.createdAt?'Member since '+new Date(user.createdAt).toLocaleDateString('en-IN',{month:'long',year:'numeric'}):'';
+  for(const field of ['name','email','phone','address'])$('profile-form').elements[field].value=user[field]||'';
+  $('profile-status').textContent='';$('password-status').textContent='';$('password-form').reset();updateUI();
+}
+function inlineStatus(id,message,error=false){const el=$(id);el.textContent=message;el.hidden=!message;el.classList.toggle('is-error',error)}
+form('profile-form',async(data)=>{
+  inlineStatus('profile-status','Saving…');
+  try{const id=user.id;const updated=await api('/auth/profile',{method:'PATCH',body:{name:data.name,phone:data.phone,address:data.address}});if(user?.id!==id)return;user=updated;$('checkout').reset();renderProfile();inlineStatus('profile-status','Profile saved.');notify('Profile updated')}
+  catch(e){inlineStatus('profile-status',e.message,true)}
+});
+form('password-form',async(data,f)=>{
+  if(data.newPassword!==data.confirmPassword){inlineStatus('password-status','New passwords do not match.',true);return;}
+  inlineStatus('password-status','Updating…');
+  try{await api('/auth/password',{method:'PATCH',body:{currentPassword:data.currentPassword,newPassword:data.newPassword}});f.reset();clearAccount();wantedView='profile';switchAuth('login');show('auth');notify('Password updated. Sign in with your new password.');}
+  catch(e){inlineStatus('password-status',e.message,true)}
+});
+async function setTheme(theme){if(!user){try{localStorage.setItem('shopsphere-theme',theme)}catch{document.body.classList.toggle('dark',theme==='dark');return}}else user=await api('/auth/theme',{method:'PATCH',body:{theme}});updateUI()}
+$('profile-light').onclick=()=>run(()=>setTheme('light'));$('profile-dark').onclick=()=>run(()=>setTheme('dark'));
+$('contact-form').elements.message.addEventListener('input',e=>{$('contact-length').textContent=e.target.value.length+' / 2000 characters'});
+form('contact-form',async(data,f)=>{
+  inlineStatus('contact-status','Sending your message…');
+  try{
+    // This public endpoint does not need or send an access token.
+    const r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result=await r.json();if(!r.ok)throw Error(result.message||'Unable to submit your message.');
+    f.reset();$('contact-length').textContent='0 / 2000 characters';inlineStatus('contact-status','Message received in the demo support inbox. Reference: '+result.reference);notify('Message saved');
+  }catch(e){inlineStatus('contact-status',e.message||'Unable to send message. Please try again.',true)}
+});
+async function supportInbox(){
+  const data=await api('/admin/contact?page='+supportPage);
+  if(user?.role!=='admin')return;
+  $('support-total').textContent=data.total+' messages';$('support-page').textContent='Page '+data.page+' of '+data.pages;$('support-prev').disabled=data.page<=1;$('support-next').disabled=data.page>=data.pages;
+  $('support-list').replaceChildren(...data.messages.map(m=>{
+    const card=node('article',undefined,'detail-panel support-card'),head=node('div',undefined,'support-heading');
+    head.append(node('h3',m.topic),node('span',m.status,'status'));card.append(head,node('p',m.name+' · '+m.email,'muted'),node('p',new Date(m.createdAt).toLocaleString('en-IN'),'small'),node('p',m.message,'support-message'),button(m.status==='new'?'Mark resolved':'Reopen',async()=>{await api('/admin/contact/'+m._id,{method:'PATCH',body:{status:m.status==='new'?'resolved':'new'}});await supportInbox()}));return card;
+  }));
+  if(!data.messages.length)$('support-list').append(empty('No support messages','Messages sent through the contact form will appear here.',false));
+}
+$('support-prev').onclick=()=>run(async()=>{supportPage=Math.max(1,supportPage-1);await supportInbox()});$('support-next').onclick=()=>run(async()=>{supportPage++;await supportInbox()});
+$('theme').addEventListener('click',()=>run(()=>setTheme(document.body.classList.contains('dark')?'light':'dark')));
 $('login-tab').onclick=()=>switchAuth('login');$('register-tab').onclick=()=>switchAuth('register');
 $('explore').onclick=()=>run(()=>jumpToCollection());$('collection-nav').onclick=()=>run(()=>jumpToCollection());$('hero-category').onclick=()=>run(()=>jumpToCollection('Electronics'));
 $('close-quick').onclick=()=>$('quick-view').close();$('quick-view').addEventListener('click',e=>{if(e.target===$('quick-view'))$('quick-view').close()});$('dismiss-toast').onclick=()=>notify('');
@@ -252,4 +310,7 @@ $('previous').onclick=()=>run(async()=>{if(page>1)page--;await catalog()});$('ne
 form('checkout',async(data,f)=>{await api('/orders',{method:'POST',body:data});catalogCache.clear();f.reset();await syncAccount();await view('orders');notify('Demo order placed')});
 form('admin-search',async(data)=>{adminSearch=data.search;adminPage=1;await dashboard()});$('admin-prev').onclick=()=>run(async()=>{adminPage=Math.max(1,adminPage-1);await dashboard()});$('admin-next').onclick=()=>run(async()=>{adminPage++;await dashboard()});
 form('product-form',async(data,f)=>{const id=data.id;await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:{name:data.name,description:data.description,category:data.category,pricePaise:Math.round(Number(data.price)*100),stock:Number(data.stock)}});catalogCache.clear();f.reset();await dashboard();notify('Product saved')});
-updateUI();run(catalog);
+updateUI();
+const initialView=location.hash.slice(1);
+if(availableViews.has(initialView)&&initialView!=='catalog')run(()=>view(initialView));else run(catalog);
+window.addEventListener('hashchange',()=>{const target=location.hash.slice(1)||'catalog';if(availableViews.has(target)&&$(target).hidden)run(()=>view(target))});

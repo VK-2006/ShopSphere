@@ -56,4 +56,23 @@ router.patch('/theme', protect, async (req, res) => {
   await req.user.save();
   res.json(publicUser(req.user));
 });
+router.patch('/profile', protect, async (req,res)=>{
+  const {name,phone='',address=''}=req.body||{};
+  if(typeof name!=='string'||!name.trim()||name.trim().length>80||
+     typeof phone!=='string'||phone.length>25||(phone.trim()&&!/^[+\d ()-]{7,25}$/.test(phone.trim()))||
+     typeof address!=='string'||address.length>500) fail(400,'Enter valid profile details');
+  const updated=await User.findByIdAndUpdate(req.user.id,{$set:{name:name.trim(),phone:phone.trim(),address:address.trim()}},{new:true,runValidators:true});
+  if(!updated)fail(401,'Account not found');
+  res.json(publicUser(updated));
+});
+router.patch('/password', protect, async (req,res)=>{
+  const {currentPassword,newPassword}=req.body||{};
+  if(!validPassword(currentPassword)||!validPassword(newPassword)||currentPassword===newPassword)fail(400,'Enter your current password and a different new password (10+ characters, max 72 bytes)');
+  const account=await User.findById(req.user.id).select('+password');
+  if(!account||!await bcrypt.compare(currentPassword,account.password))fail(400,'Current password is incorrect');
+  const result=await User.updateOne({_id:account.id,password:account.password},{$set:{password:await bcrypt.hash(newPassword,12)}});
+  if(!result.modifiedCount)fail(409,'Password changed elsewhere. Sign in again.');
+  await Session.deleteMany({user:account.id});
+  res.clearCookie('refresh',cookieOptions).json({message:'Password updated. Sign in again.'});
+});
 module.exports = router;

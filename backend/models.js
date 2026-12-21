@@ -8,6 +8,8 @@ const User = mongoose.model('User', new Schema({
   password: { type: String, required: true, select: false },
   role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
   theme: { type: String, enum: ['light', 'dark'], default: 'light' },
+  phone: { type: String, trim:true, maxlength:25, default:'' },
+  address: { type: String, trim:true, maxlength:500, default:'' },
   cart: [item], wishlist: [ref('Product')]
 }, { timestamps: true }));
 const Product = mongoose.model('Product', new Schema({
@@ -37,4 +39,11 @@ const Otp = mongoose.model('Otp', new Schema({
   attempts: Number, expiresAt: {type:Date,index:{expires:0}}, nextSendAt: Date,
   consumed: {type:Boolean,default:false}
 }, {timestamps:true}));
-module.exports = { User, Product, Session, Order, Otp };
+const Contact = mongoose.model('Contact', new Schema({
+  name: {type:String,required:true,trim:true,maxlength:80},
+  email: {type:String,required:true,trim:true,lowercase:true,maxlength:254},
+  topic: {type:String,enum:['Order question','Account help','Product question','Feedback','Other'],required:true},
+  message: {type:String,required:true,trim:true,maxlength:2000},
+  status: {type:String,enum:['new','resolved'],default:'new'}
+}, {timestamps:true}));
+module.exports = { User, Product, Session, Order, Otp, Contact };

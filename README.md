@@ -86,3 +86,14 @@ OTP delivery is disabled until both `RESEND_API_KEY` and `OTP_FROM_EMAIL` are co
 - Product browsing begins independently of the account/session check. Public catalog requests omit credentials, use brief CDN caching (30-second freshness, 30-second background revalidation), bounded in-page caching and next-page JSON prefetch; admin fresh reads and all private account endpoints remain uncached. Checkout still validates current database prices and stock.
 - Functions target Mumbai (`bom1`), near the existing Mumbai-region MongoDB Atlas cluster. Catalog reads use a narrow projection and lean objects. Cold cache and first-time connections may still take longer.
 - All 320 seeded SKUs have unique AI-generated representative tiles, with four model editions and five colors per product type. Eight optimized WebP sheets pack 40 images each; only sheets near the viewport are loaded, and versioned filenames can be cached long-term. The original four products retain their distinct original images. Imagery is fictional, not verified real merchandise.
+
+### Profile, About and Contact
+
+- `/#profile`: authenticated account overview, editable name/phone/preferred address, saved theme, wishlist/bag/order shortcuts, password change and sign-out. Email is intentionally read-only. A successful password change verifies the old password and revokes existing refresh sessions. The preferred address pre-fills an empty checkout address; it does not modify historical orders.
+- `/#about`: public project background and shopping features.
+- `/#contact`: public contact form and FAQ. A submitted message is stored in MongoDB and a reference is returned; no email is sent. The admin dashboard contains a paginated support inbox with resolve/reopen actions.
+- `PATCH /api/auth/profile`, `PATCH /api/auth/password`: authenticated account settings.
+- `POST /api/contact`: validated public support request (basic per-instance rate limiting).
+- `GET /api/admin/contact` and `PATCH /api/admin/contact/:id`: admin-only support management.
+
+Existing users can use the new profile fields without a data migration. Support records are created on first submission. This remains a demo storefront, not a monitored customer service line.
