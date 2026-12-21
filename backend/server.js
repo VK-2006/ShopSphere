@@ -6,6 +6,9 @@ const helmet=require('helmet');
 const rateLimit=require('express-rate-limit');
 const path=require('node:path');
 const app=express();
+// Vercel replaces X-Forwarded-For with the client IP. Trust only the
+// immediate hosting proxy; keep local/direct connections untrusted.
+if(process.env.VERCEL==='1')app.set('trust proxy',1);
 app.use(helmet(),express.json({limit:'32kb'}),cookieParser());
 app.use('/api',(req,res,next)=>{
   res.set('Cache-Control','no-store');
@@ -13,7 +16,7 @@ app.use('/api',(req,res,next)=>{
   if (!['GET','HEAD','OPTIONS'].includes(req.method) && req.get('sec-fetch-site')==='cross-site') return res.status(403).json({message:'Cross-site request denied'});
   next();
 });
-app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:true,legacyHeaders:false}),require('./auth'));
+app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:true,legacyHeaders:false,message:{message:'Too many authentication requests. Please wait and try again.'}}),require('./auth'));
 app.use('/api',require('./shop'));
 app.use('/api',(req,res)=>res.status(404).json({message:'Route not found'}));
 app.use(express.static(path.join(__dirname,'../public')));

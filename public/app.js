@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 let token = '', user = null, page = 1, pages = 1, refreshing, toastTimer;
 let adminPage=1,adminSearch='';
-let otpChallenge='', otpType='login', otpInterval, otpExpires=0;
+let otpChallenge='', otpType='login', otpInterval, otpExpires=0, otpEmail='', otpResendAt=0, otpSending=false;
+let authBoot;
 let wantedView = 'catalog', savedIds = new Set(), bagCount = 0, catalogRequest = 0;
 const money = paise => new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 }).format(paise/100);
 const imageKeys=['earbuds','watch','speaker','keyboard','tee','hoodie','handbag','shoe','light','plant','pillow','pot','perfume','skincare','mat','bottle'];
@@ -37,7 +38,7 @@ async function refresh(){
 }
 async function api(path,{method='GET',body}={},retry=true){
   const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-  if(r.status===401&&retry&&!['/auth/login','/auth/register','/auth/refresh','/auth/logout','/auth/verify-otp'].includes(path)){
+  if(r.status===401&&retry&&!['/auth/login','/auth/register','/auth/refresh','/auth/logout','/auth/verify-otp','/auth/resend-otp','/auth/config'].includes(path)){
     try{await refresh()}catch{token='';user=null;bagCount=0;savedIds.clear();updateUI();show('auth');throw Error('Please sign in')}
     return api(path,{method,body},false)
   }
@@ -51,6 +52,7 @@ function show(id){
 }
 function requireAccount(view='catalog'){if(user)return true;wantedView=view;switchAuth('login');if($('quick-view').open)$('quick-view').close();show('auth');notify('Sign in to continue');return false}
 function switchAuth(which){
+  $('auth-error').hidden=true;
   clearInterval(otpInterval);otpChallenge='';$('otp-form').hidden=true;document.querySelector('.auth-tabs').hidden=false;
   for(const type of ['login','register']){const active=type===which;$(type).hidden=!active;$(type+'-tab').classList.toggle('selected',active);$(type+'-tab').setAttribute('aria-pressed',String(active))}
 }
@@ -137,7 +139,7 @@ async function dashboard(){
   renderOrders($('admin-orders'),orders,true);
   $('admin-products').replaceChildren(...data.products.map(p=>{const row=node('div',undefined,'line admin-line');row.append(node('strong',p.name),node('span',money(p.pricePaise)),button('Edit',()=>{const f=$('product-form');for(const key of ['name','description','category','stock'])f.elements[key].value=p[key];f.elements.id.value=p._id;f.elements.price.value=p.pricePaise/100;f.scrollIntoView({behavior:'smooth'})}),button('Archive',async()=>{if(!window.confirm('Archive '+p.name+'?'))return;await api('/products/'+p._id,{method:'DELETE'});await dashboard()},'text-button'));return row}))
 }
-function form(id,fn){$(id).addEventListener('submit',e=>{e.preventDefault();const f=e.currentTarget,submit=f.querySelector('button[type="submit"],button:not([type])');run(async()=>{if(submit)submit.disabled=true;try{await fn(Object.fromEntries(new FormData(f)),f)}finally{if(submit)submit.disabled=false}})})}
+function form(id,fn){$(id).addEventListener('submit',e=>{e.preventDefault();const f=e.currentTarget,submit=f.querySelector('button[type="submit"],button:not([type])'),isAuth=['login','register','otp-form'].includes(id);run(async()=>{if(submit)submit.disabled=true;if(isAuth)$('auth-error').hidden=true;try{await fn(Object.fromEntries(new FormData(f)),f)}catch(e){if(isAuth){$('auth-error').textContent=e.message;$('auth-error').hidden=false}else throw e}finally{if(submit)submit.disabled=false}})})}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>run(()=>view(b.dataset.view))));
 document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>run(async()=>{updateCategory(b.dataset.category);page=1;await catalog()})));
 $('account').addEventListener('click',()=>run(async()=>{if(!user){wantedView='catalog';switchAuth('login');show('auth');return}await api('/auth/logout',{method:'POST'});user=null;token='';savedIds.clear();bagCount=0;updateUI();await view('catalog');notify('Signed out')}));
@@ -145,23 +147,24 @@ $('theme').addEventListener('click',()=>run(async()=>{const theme=document.body.
 $('login-tab').onclick=()=>switchAuth('login');$('register-tab').onclick=()=>switchAuth('register');
 $('explore').onclick=()=>run(()=>jumpToCollection());$('collection-nav').onclick=()=>run(()=>jumpToCollection());$('hero-category').onclick=()=>run(()=>jumpToCollection('Electronics'));
 $('close-quick').onclick=()=>$('quick-view').close();$('quick-view').addEventListener('click',e=>{if(e.target===$('quick-view'))$('quick-view').close()});$('dismiss-toast').onclick=()=>notify('');
-async function finishAuth(result){session(result);switchAuth('login');await syncAccount();const target=wantedView;wantedView='catalog';await view(target);notify('Welcome, '+user.name)}
+async function finishAuth(result){session(result);switchAuth('login');const target=wantedView;wantedView='catalog';show(target);try{await syncAccount();await view(target);notify('Welcome, '+user.name)}catch(e){notify('Signed in, but some account data could not load. Please retry.',true)}}
 function showOtp(data,type,email){
-  otpChallenge=data.challenge;otpType=type;otpExpires=Date.now()+data.expiresIn*1000;
+  otpChallenge=data.challenge;otpType=type;otpEmail=email;otpExpires=Date.now()+data.expiresIn*1000;otpResendAt=Date.now()+data.resendAfter*1000;$('auth-error').hidden=true;
   $('login').hidden=true;$('register').hidden=true;document.querySelector('.auth-tabs').hidden=true;
   $('otp-form').hidden=false;$('otp-form').reset();$('otp-description').textContent='A six-digit code was sent to '+email+'.';
-  clearInterval(otpInterval);const tick=()=>{const remaining=Math.max(0,Math.ceil((otpExpires-Date.now())/1000));$('otp-timer').textContent=remaining?'Expires in '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'Code expired — request a new one.';if(!remaining)clearInterval(otpInterval)};tick();otpInterval=setInterval(tick,1000);$('otp-code').focus();
+  clearInterval(otpInterval);const tick=()=>{const remaining=Math.max(0,Math.ceil((otpExpires-Date.now())/1000));$('otp-timer').textContent=remaining?'Expires in '+Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'Code expired — request a new one.';const wait=Math.max(0,Math.ceil((otpResendAt-Date.now())/1000));$('otp-resend').disabled=Boolean(wait)||!remaining||otpSending;$('otp-resend').textContent=wait?'Resend in '+wait+'s':'Resend code';if(!remaining)clearInterval(otpInterval)};tick();otpInterval=setInterval(tick,1000);$('otp-code').focus();
 }
-for(const type of ['login','register'])form(type,async(data,f)=>{const result=await api('/auth/'+type,{method:'POST',body:data});f.reset();if(result.otpRequired)showOtp(result,type,data.email);else await finishAuth(result)});
+for(const type of ['login','register'])form(type,async(data,f)=>{await authBoot;const result=await api('/auth/'+type,{method:'POST',body:data});f.reset();if(result.otpRequired)showOtp(result,type,data.email);else await finishAuth(result)});
 form('otp-form',async(data)=>{await finishAuth(await api('/auth/verify-otp',{method:'POST',body:{challenge:otpChallenge,code:data.code}}))});
 $('otp-back').onclick=()=>switchAuth(otpType);
+$('otp-resend').onclick=()=>run(async()=>{const btn=$('otp-resend');btn.disabled=true;otpSending=true;$('auth-error').hidden=true;try{const data=await api('/auth/resend-otp',{method:'POST',body:{challenge:otpChallenge}});showOtp(data,otpType,otpEmail)}catch(e){$('auth-error').textContent=e.message;$('auth-error').hidden=false;otpResendAt=Date.now()+60000}finally{otpSending=false}});
 $('go-page').onclick=()=>run(async()=>{page=Math.max(1,Math.min(pages,Number.parseInt($('page-number').value,10)||1));await catalog();$('collection').scrollIntoView({behavior:'smooth'})});
 const departments=[['Electronics','earbuds'],['Fashion','hoodie'],['Accessories','handbag'],['Home','plant'],['Beauty','perfume'],['Sports','mat']];
 for(const [name,key] of departments){const b=button('',()=>jumpToCollection(name),'department');b.append(artwork({name,imageKey:key}),node('span',name),node('i','↗'));$('departments').append(b)}
-run(async()=>{const config=await api('/auth/config');$('otp-status').textContent=config.emailOtp?'Email verification is enabled.':config.otpRequired?'Email verification is required but delivery is not configured.':'Email OTP delivery is not yet configured. Password sign-in is available.';$('otp-status').hidden=false});
+authBoot=(async()=>{try{const config=await api('/auth/config');$('otp-status').textContent=config.emailOtp?'Email verification is enabled.':config.otpRequired?'Email verification is required but delivery is not configured.':'Email OTP is not enabled yet. You can sign in with your password; no code will be sent.';$('otp-status').hidden=false;if(config.sessionPresent){try{await refresh();await syncAccount()}catch{}}}catch{$('otp-status').textContent='Authentication service is temporarily unavailable. Please try again.';$('otp-status').hidden=false}})();
 form('filters',async()=>{page=1;await catalog()});$('filters').elements.sort.addEventListener('change',()=>run(async()=>{page=1;await catalog()}));
 $('previous').onclick=()=>run(async()=>{if(page>1)page--;await catalog()});$('next').onclick=()=>run(async()=>{if(page<pages)page++;await catalog()});
 form('checkout',async(data,f)=>{await api('/orders',{method:'POST',body:data});f.reset();await syncAccount();await view('orders');notify('Demo order placed')});
 form('admin-search',async(data)=>{adminSearch=data.search;adminPage=1;await dashboard()});$('admin-prev').onclick=()=>run(async()=>{adminPage=Math.max(1,adminPage-1);await dashboard()});$('admin-next').onclick=()=>run(async()=>{adminPage++;await dashboard()});
 form('product-form',async(data,f)=>{const id=data.id;await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:{name:data.name,description:data.description,category:data.category,pricePaise:Math.round(Number(data.price)*100),stock:Number(data.stock)}});f.reset();await dashboard();notify('Product saved')});
-updateUI();run(async()=>{try{await refresh();await syncAccount()}catch{}await catalog()});
+updateUI();run(async()=>{await authBoot;await catalog()});

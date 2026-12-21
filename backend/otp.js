@@ -14,17 +14,29 @@ async function sendMail(email,code){
     body:JSON.stringify({from:process.env.OTP_FROM_EMAIL,to:[email],subject:'Your ShopSphere verification code',text:'Your ShopSphere code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, ignore this email.'}),
     signal:AbortSignal.timeout(8000)
   })}catch{fail(503,'Unable to send email. Try again later.')}
-  if(!response.ok)fail(503,'Unable to send verification email. Try again later.');
+  if(!response.ok){
+    // Do not log recipient, OTP, response body or credentials.
+    console.warn('Resend delivery rejected; HTTP status '+response.status);
+    fail(503,'Unable to send verification email. Please try again later.');
+  }
 }
-async function issue(data){
+async function issue(data,previousChallenge){
   if(!configured())fail(503,'Email verification is not configured');
   const now=new Date(),challenge=crypto.randomBytes(32).toString('hex'),code=makeCode();
   const id=crypto.createHash('sha256').update(data.email).digest('hex');
   try{
-    await Otp.findOneAndUpdate({_id:id,nextSendAt:{$lte:now}},{$set:{...data,challenge,digest:digest(challenge,code),attempts:0,consumed:false,expiresAt:new Date(+now+TTL),nextSendAt:new Date(+now+COOLDOWN)}},{upsert:true,new:true});
+    const updated=await Otp.findOneAndUpdate({_id:id,nextSendAt:{$lte:now},...(previousChallenge?{challenge:previousChallenge,consumed:false,expiresAt:{$gt:now}}:{})},{$set:{...data,challenge,digest:digest(challenge,code),attempts:0,consumed:false,expiresAt:new Date(+now+TTL),nextSendAt:new Date(+now+COOLDOWN)}},{upsert:!previousChallenge,new:true});
+    if(!updated)fail(429,'Please wait until the resend timer ends, or sign in again.');
   }catch(e){if(e.code===11000)fail(429,'Please wait 60 seconds before requesting another code');throw e}
   try{await sendMail(data.email,code)}catch(e){await Otp.updateOne({_id:id,challenge},{$set:{consumed:true}});throw e}
   return {otpRequired:true,challenge,expiresIn:TTL/1000,resendAfter:COOLDOWN/1000};
+}
+async function resend(challenge){
+  if(!configured())fail(503,'Email verification is not configured');
+  if(typeof challenge!=='string'||!/^([a-f0-9]{64})$/.test(challenge))fail(400,'Invalid verification request');
+  const record=await Otp.findOne({challenge,consumed:false,expiresAt:{$gt:new Date()}}).select('+passwordHash');
+  if(!record)fail(400,'Verification expired. Enter your account details again.');
+  return issue({email:record.email,purpose:record.purpose,user:record.user,name:record.name,passwordHash:record.passwordHash},challenge);
 }
 async function verify(challenge,code){
   if(!configured())fail(503,'Email verification is not configured');
@@ -36,4 +48,4 @@ async function verify(challenge,code){
   await Otp.updateOne(filter,{$inc:{attempts:1}});
   fail(401,'Incorrect, expired or already used code. Request a new code if needed.');
 }
-module.exports={configured,required,issue,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};
+module.exports={configured,required,issue,resend,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};

@@ -30,6 +30,6 @@ async function protect(req, res, next) {
 }
 function admin(req, res, next) { if (req.user.role !== 'admin') fail(403, 'Admin only'); next(); }
 function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme }; }
-function validEmail(email) { return typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
+function validEmail(email) { return typeof email === 'string' && email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()); }
 function validPassword(password) { return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72; }
 module.exports = { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };

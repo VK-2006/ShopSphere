@@ -19,7 +19,7 @@ test('OTP cryptographic generation and challenge-bound digest',()=>{
 });
 test('OTP issue, cooldown, attempt limit, expiry and replay with mocked database/mail',async()=>{
   process.env.RESEND_API_KEY='test-only';process.env.OTP_FROM_EMAIL='ShopSphere <test@example.com>';
-  const original={findOneAndUpdate:Otp.findOneAndUpdate,updateOne:Otp.updateOne,fetch:global.fetch};
+  const original={findOne:Otp.findOne,findOneAndUpdate:Otp.findOneAndUpdate,updateOne:Otp.updateOne,fetch:global.fetch};
   let record,code;
   function match(filter){
     return record && Object.entries(filter).every(([k,v])=>v&&typeof v==='object'
@@ -27,6 +27,7 @@ test('OTP issue, cooldown, attempt limit, expiry and replay with mocked database
       : record[k]===v);
   }
   function query(result){return {then:(resolve,reject)=>Promise.resolve(result).then(resolve,reject),select:()=>Promise.resolve(result)}}
+  Otp.findOne=(filter)=>query(match(filter)?{...record}:null);
   Otp.findOneAndUpdate=(filter,update,options)=>{
     if(options.upsert){if(record&&!match(filter))throw Object.assign(new Error('duplicate'),{code:11000});record={_id:filter._id,...update.$set};return query(record)}
     if(!match(filter))return query(null);
@@ -38,12 +39,18 @@ test('OTP issue, cooldown, attempt limit, expiry and replay with mocked database
     const issue=()=>otp.issue({email:'student@example.com',purpose:'login',user:'test'});
     const a=await issue();assert.equal(a.otpRequired,true);assert.equal(a.code,undefined);assert.notEqual(record.digest,code);
     await assert.rejects(issue(),{status:429});
-    const wrong=code==='000000'?'111111':'000000';
-    for(let i=0;i<5;i++)await assert.rejects(otp.verify(a.challenge,wrong),{status:401});
+    await assert.rejects(otp.resend(a.challenge),{status:429});
+    record.nextSendAt=new Date(0);
+    const renewed=await otp.resend(a.challenge);
+    assert.notEqual(renewed.challenge,a.challenge);
     await assert.rejects(otp.verify(a.challenge,code),{status:401});
+    await assert.rejects(otp.resend(a.challenge),{status:400});
+    const wrong=code==='000000'?'111111':'000000';
+    for(let i=0;i<5;i++)await assert.rejects(otp.verify(renewed.challenge,wrong),{status:401});
+    await assert.rejects(otp.verify(renewed.challenge,code),{status:401});
     record.nextSendAt=new Date(0);const b=await issue();record.expiresAt=new Date(0);
     await assert.rejects(otp.verify(b.challenge,code),{status:401});
     record.nextSendAt=new Date(0);const c=await issue();assert.equal((await otp.verify(c.challenge,code)).consumed,true);
     await assert.rejects(otp.verify(c.challenge,code),{status:401});
-  }finally{Object.assign(Otp,{findOneAndUpdate:original.findOneAndUpdate,updateOne:original.updateOne});global.fetch=original.fetch;delete process.env.RESEND_API_KEY;delete process.env.OTP_FROM_EMAIL}
+  }finally{Object.assign(Otp,{findOne:original.findOne,findOneAndUpdate:original.findOneAndUpdate,updateOne:original.updateOne});global.fetch=original.fetch;delete process.env.RESEND_API_KEY;delete process.env.OTP_FROM_EMAIL}
 });

@@ -4,9 +4,9 @@ const crypto = require('node:crypto');
 const otp = require('./otp');
 const { User, Session } = require('./models');
 const { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, publicUser, validEmail, validPassword } = require('./utils');
-router.get('/config', (_req,res)=>res.json({emailOtp:otp.configured(),otpRequired:otp.required()}));
+router.get('/config', (req,res)=>res.json({emailOtp:otp.configured(),otpRequired:otp.required(),sessionPresent:Boolean(req.cookies.refresh)}));
 router.post('/register', async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password } = req.body || {};
   if (typeof name !== 'string' || !name.trim() || name.length > 80 || !validEmail(email) || !validPassword(password)) fail(400, 'Enter a valid name, email and password (10+ characters, max 72 bytes)');
   const normalized=email.trim().toLowerCase();
   if(otp.required()){
@@ -17,15 +17,16 @@ router.post('/register', async (req, res) => {
   res.status(201).json({ user: publicUser(user), accessToken: await newSession(user, res) });
 });
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
   if (!validEmail(email) || !validPassword(password)) fail(401, 'Invalid credentials');
   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
   if (!user || !await bcrypt.compare(password, user.password)) fail(401, 'Invalid credentials');
   if(otp.required())return res.status(202).json(await otp.issue({email:user.email,user:user._id,purpose:'login',name:null,passwordHash:null}));
   res.json({ user: publicUser(user), accessToken: await newSession(user, res) });
 });
+router.post('/resend-otp', async(req,res)=>res.status(202).json(await otp.resend(req.body?.challenge)));
 router.post('/verify-otp', async(req,res)=>{
-  const challenge=await otp.verify(req.body.challenge,req.body.code);
+  const challenge=await otp.verify(req.body?.challenge,req.body?.code);
   const user=challenge.purpose==='register'
     ? await User.create({name:challenge.name,email:challenge.email,password:challenge.passwordHash})
     : await User.findById(challenge.user);
@@ -38,7 +39,7 @@ router.post('/refresh', async (req, res) => {
   const raw = crypto.randomBytes(32).toString('hex');
   // Atomically replace the stored hash; the previous refresh token cannot be used again.
   const session = await Session.findOneAndUpdate({ hash: hash(old), expiresAt: { $gt: new Date() } }, { hash: hash(raw), expiresAt: new Date(Date.now() + DAYS) }, { new: true });
-  if (!session) fail(401, 'Session expired');
+  if (!session) {res.clearCookie('refresh',cookieOptions);fail(401, 'Session expired');}
   const user = await User.findById(session.user);
   if (!user) fail(401, 'Account not found');
   res.cookie('refresh', raw, { ...cookieOptions, maxAge: DAYS });
