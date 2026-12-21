@@ -51,3 +51,18 @@ This is a learning MVP, not production-ready. Payments are cash on delivery only
 ## Verification
 
 Run `npm test` for syntax checks and HTTP smoke tests; database integration requires a running local MongoDB server. Test register/login, refresh, cart, checkout and logout manually with the running app.
+
+## Deploy to Vercel
+
+ShopSphere can run as a single Express Vercel Function with files in `public/` served as static assets. The root `index.js` is the deployment entry point; local development continues to use `backend/server.js`.
+
+1. Create a MongoDB Atlas cluster and a database user limited to the ShopSphere database. Configure network access for your chosen Vercel/Atlas connection method. Do not expose your local MongoDB to the Internet.
+2. In Vercel, import the GitHub repository. Select the Express framework preset (or allow automatic detection), root directory `./`, and default settings. No custom build command or output directory is needed.
+3. Set these **server-side** environment variables in Vercel's project settings for Production (and Preview only if using a separate preview database):
+   - `MONGO_URI`: the Atlas driver connection URI with the ShopSphere database name.
+   - `JWT_SECRET`: a unique random secret of at least 32 characters; use the generation command above.
+   - `NODE_ENV`: `production` so refresh cookies use HTTPS.
+4. Deploy. Check the deployment's `/healthz` endpoint for service health and `/api/health` for actual database connectivity.
+5. To seed the remote database, temporarily set the Atlas URI and optional admin credentials in a private local `.env` file and run `npm run seed`. Restore your local development URI afterwards. Never commit the file or upload credentials to GitHub.
+
+The cloud database is independent of your laptop's database. There is intentionally no automatic demo/admin seeding on deployment. Vercel's per-instance memory rate limiter is best-effort only; shared rate limits, transactional checkout, security review and production monitoring are necessary before accepting real orders or customer data.
