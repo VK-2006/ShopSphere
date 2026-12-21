@@ -38,7 +38,7 @@ async function request(url,options={},quiet=false){
 // Every seeded SKU maps to a unique square within a WebP contact sheet.
 const imageObserver='IntersectionObserver' in window?new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('photo-ready');imageObserver.unobserve(entry.target)}
-},{rootMargin:'260px'}):null;
+},{rootMargin:'700px'}):null;
 function variantImage(p){
   const match=/^SS-DEMO-(\d{3})$/.exec(p?.sku||'');
   if(!match)return null;
@@ -211,6 +211,11 @@ function renderCatalog(data){
   pages=data.pages;page=data.page;$('result-count').textContent=data.total+' '+(data.total===1?'product':'products');
   $('products').querySelectorAll('.variant-art').forEach(el=>imageObserver?.unobserve(el));
   $('products').replaceChildren(...data.products.map(productCard));
+  // Eagerly paint the first visible row and every crop sharing its WebP sheet.
+  // Other sheets still load close to the viewport, avoiding wasted downloads.
+  const art=Array.from($('products').querySelectorAll('.variant-art'));
+  const sheets=new Set(art.slice(0,4).map(el=>Array.from(el.classList).find(c=>/^photo-\d+$/.test(c))));
+  for(const el of art){if(Array.from(el.classList).some(c=>sheets.has(c))){el.classList.add('photo-ready');imageObserver?.unobserve(el)}}
   $('filter-status').hidden=true;
   if(!data.products.length)$('products').append(empty('No matching products','Try a different search or category.',false),button('Clear filters',resetFilters,'secondary-button'));
   $('page').textContent='Page '+page+' of '+pages;$('page-number').max=pages;$('page-number').value=page;$('previous').disabled=page<=1;$('next').disabled=page>=pages;document.querySelector('.pagination').hidden=pages<=1;

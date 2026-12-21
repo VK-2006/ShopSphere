@@ -164,3 +164,5 @@ form[aria-busy=true] button:disabled{cursor:wait}
 @media(prefers-reduced-motion:reduce){.request-progress span{width:100%;animation:none!important}.product,.quick-view[open] .quick-photo-frame,.quick-view[open] .quick-copy,.hero-copy:after{animation:none!important}.image-preview{transform:none!important;left:auto;right:8px}}
 .order-stages{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;font-weight:600}
 .order-address{border-top:1px solid var(--border);padding-top:12px;margin-top:4px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+/* Prevent the entry transition from creating a transient horizontal scrollbar. */
+.quick-view{overflow-x:hidden;overflow-y:auto}
