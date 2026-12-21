@@ -97,3 +97,11 @@ OTP delivery is disabled until both `RESEND_API_KEY` and `OTP_FROM_EMAIL` are co
 - `GET /api/admin/contact` and `PATCH /api/admin/contact/:id`: admin-only support management.
 
 Existing users can use the new profile fields without a data migration. Support records are created on first submission. This remains a demo storefront, not a monitored customer service line.
+
+### Performance and reliability pass
+
+- Authentication configuration is independent of the database connection. Account refresh/login includes bag count and wishlist IDs, avoiding two follow-up requests; protected routes perform the session and user lookups concurrently.
+- `POST /api/cart/:id/add` increments quantities atomically using a conditional MongoDB update and returns the latest bag count. Bag edits avoid replacing unrelated user data. Checkout uses a five-minute per-account lease to reject duplicate checkout and simultaneous cart edits.
+- Catalog search is debounced, cached/prefetched results are reused, and requests time out with a visible message rather than hanging indefinitely. Mutations are not retried automatically after network errors.
+- Product cards, quick view, navigation, FAQs, progress and button interactions use CSS transform/opacity transitions and respect reduced-motion settings.
+- The checkout lease prevents simultaneous submissions, but does **not** turn the standalone-compatible compensation flow into a crash-atomic transaction. Production commerce would require transactions and durable idempotency.

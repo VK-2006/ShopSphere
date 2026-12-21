@@ -22,14 +22,17 @@ async function protect(req, res, next) {
     const token = (req.get('authorization') || '').match(/^Bearer (\S+)$/)?.[1];
     claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'shopsphere', audience: 'shopsphere-web' });
   } catch { return next(Object.assign(new Error('Please sign in'), { status: 401 })); }
-  const session = await Session.findOne({ _id: claims.sid, user: claims.sub, expiresAt: { $gt: new Date() } });
+  const [session,user] = await Promise.all([
+    Session.findOne({ _id: claims.sid, user: claims.sub, expiresAt: { $gt: new Date() } }),
+    User.findById(claims.sub)
+  ]);
   if (!session) fail(401, 'Session expired');
-  req.user = await User.findById(claims.sub);
+  req.user = user;
   if (!req.user) fail(401, 'Account not found');
   next();
 }
 function admin(req, res, next) { if (req.user.role !== 'admin') fail(403, 'Admin only'); next(); }
-function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme, phone:user.phone||'', address:user.address||'', createdAt:user.createdAt }; }
+function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme, phone:user.phone||'', address:user.address||'', createdAt:user.createdAt, bagCount:(user.cart||[]).reduce((sum,item)=>sum+item.quantity,0), wishlistIds:(user.wishlist||[]).filter(Boolean).map(String) }; }
 function validEmail(email) { return typeof email === 'string' && email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()); }
 function validPassword(password) { return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72; }
 module.exports = { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };

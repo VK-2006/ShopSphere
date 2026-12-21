@@ -51,15 +51,15 @@ router.post('/logout', async (req, res) => {
 });
 router.get('/me', protect, (req, res) => res.json(publicUser(req.user)));
 router.patch('/theme', protect, async (req, res) => {
-  if (!['dark','light'].includes(req.body.theme)) fail(400, 'Invalid theme');
-  req.user.theme = req.body.theme;
+  if (!['dark','light'].includes(req.body?.theme)) fail(400, 'Invalid theme');
+  req.user.theme = req.body?.theme;
   await req.user.save();
   res.json(publicUser(req.user));
 });
 router.patch('/profile', protect, async (req,res)=>{
   const {name,phone='',address=''}=req.body||{};
   if(typeof name!=='string'||!name.trim()||name.trim().length>80||
-     typeof phone!=='string'||phone.length>25||(phone.trim()&&!/^[+\d ()-]{7,25}$/.test(phone.trim()))||
+     typeof phone!=='string'||phone.length>25||(phone.trim()&&(!/^[+\d ()-]{7,25}$/.test(phone.trim())||phone.replace(/\D/g,'').length<7))||
      typeof address!=='string'||address.length>500) fail(400,'Enter valid profile details');
   const updated=await User.findByIdAndUpdate(req.user.id,{$set:{name:name.trim(),phone:phone.trim(),address:address.trim()}},{new:true,runValidators:true});
   if(!updated)fail(401,'Account not found');

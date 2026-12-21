@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const backend = require('./backend/server');
 const app = express();
+if(process.env.VERCEL==='1')app.set('trust proxy',1);
 
 // Reuse a single connection promise across concurrent requests on a warm function.
 let connection;
@@ -30,6 +31,9 @@ app.use('/api', async (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('sec-fetch-site') === 'cross-site') {
     return res.status(403).json({ message: 'Cross-site request denied' });
   }
+  // This endpoint only reads cookie presence and environment flags.
+  // It does not need a database connection on a guest's first page load.
+  if(req.method==='GET'&&req.path==='/auth/config')return next();
   try {
     await connectDatabase();
     next();

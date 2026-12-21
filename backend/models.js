@@ -10,7 +10,9 @@ const User = mongoose.model('User', new Schema({
   theme: { type: String, enum: ['light', 'dark'], default: 'light' },
   phone: { type: String, trim:true, maxlength:25, default:'' },
   address: { type: String, trim:true, maxlength:500, default:'' },
-  cart: [item], wishlist: [ref('Product')]
+  cart: [item], wishlist: [ref('Product')],
+  checkoutLock: { type: String, select:false },
+  checkoutLockUntil: { type: Date, select:false }
 }, { timestamps: true }));
 const Product = mongoose.model('Product', new Schema({
   name: { type: String, required: true, maxlength: 120 },

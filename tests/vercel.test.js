@@ -7,3 +7,4 @@ after(()=>new Promise(resolve=>server.close(resolve)));
 test('Vercel entry point provides a liveness check',async()=>{const r=await fetch(base+'/healthz');assert.equal(r.status,200);assert.equal((await r.json()).status,'ok')});
 test('API fails safely without configured cloud credentials',async()=>{const r=await fetch(base+'/api/products');assert.equal(r.status,503);assert.match((await r.json()).message,/Database unavailable/)});
 test('cloud entry point rejects cross-site write before DB connection',async()=>{const r=await fetch(base+'/api/auth/logout',{method:'POST',headers:{'Sec-Fetch-Site':'cross-site'}});assert.equal(r.status,403)});
+test('guest authentication configuration does not need a database connection',async()=>{const r=await fetch(base+'/api/auth/config');assert.equal(r.status,200);assert.equal((await r.json()).sessionPresent,false);assert.equal(r.headers.get('cache-control'),'no-store')});
