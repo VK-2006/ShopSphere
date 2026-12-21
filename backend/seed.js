@@ -11,6 +11,9 @@ async function seed(){
     ['Desk lamp','Home',99900,18,'Adjustable warm light for your desk.'],
     ['Classic sneakers','Fashion',189900,20,'Simple everyday shoes.']
   ]) await Product.updateOne({name},{$setOnInsert:{name,category,pricePaise,stock,description}},{upsert:true});
+  await Product.bulkWrite(require('./catalog').demoCatalog.map(product=>({
+    updateOne:{filter:{sku:product.sku},update:{$setOnInsert:product},upsert:true}
+  })));
   const email=process.env.ADMIN_EMAIL,password=process.env.ADMIN_PASSWORD;
   if(email || password){
     if(!validEmail(email)||!validPassword(password)) throw Error('Set valid ADMIN_EMAIL and ADMIN_PASSWORD');

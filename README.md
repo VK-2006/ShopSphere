@@ -70,3 +70,11 @@ The cloud database is independent of your laptop's database. There is intentiona
 ## Storefront experience
 
 The responsive storefront uses an editorial ivory/graphite/copper palette, light and dark themes, product quick-view dialogs, category chips and search, animated cart/wishlist indicators, accessible notifications, loading skeletons, and reduced-motion support. Sample product photography is AI-generated illustration rather than verified photographs of real merchandise. New catalog items without a corresponding sample image display a neutral placeholder. All customer operations still use the original Express/MongoDB API.
+
+## Expanded catalog and email verification
+- `npm run seed` creates 320 fictional catalog SKUs (16 product types × 4 editions × 5 variants) plus the original four products. Re-running the seed preserves existing stock and product edits. The 16 representative AI-generated product photographs are shared across variants, not exact color depictions.
+- Six departments, stable pagination, page jump and search by product, category or variant.
+- Email OTP: set **both** `RESEND_API_KEY` (sending-only key) and `OTP_FROM_EMAIL` (a verified sender, e.g. ShopSphere <verify@your-domain.example>) in Vercel environment variables or private local .env. In Resend, verify the domain and DNS before sending to customers. Redeploy after configuring. Never commit keys.
+- When both variables are set, registrations and password logins issue a six-digit email challenge; no session is issued until successful verification. Codes are HMAC-digested and challenge-bound, expire in five minutes, have a 60-second resend cooldown and five verification attempts. Use Back to enter credentials again and request a replacement code.
+- Unconfigured demo environments retain password-based authentication and show a clear status notice; no fake OTP or exposed code. Existing sessions are not revoked when activating OTP. Test real email delivery before accepting actual customers. Shared IP/email abuse monitoring and rate limiting are needed for production.
+Set `OTP_REQUIRED=true` for policy enforcement even when delivery settings are missing; incomplete email configuration fails closed for new sign-ins instead of bypassing OTP.

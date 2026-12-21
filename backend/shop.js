@@ -6,10 +6,10 @@ router.get('/products', async (req, res) => {
   const { search = '', category = '', sort = 'newest' } = req.query;
   if (typeof search !== 'string' || typeof category !== 'string') fail(400, 'Invalid filters');
   const filter = { active: true };
-  if (search) filter.name = { $regex: escapeRegex(search.slice(0,100)), $options: 'i' };
+  if (search) { const match={ $regex: escapeRegex(search.slice(0,100)), $options: 'i' }; filter.$or=['name','category','variant'].map(k=>({[k]:match})); }
   if (category) filter.category = category;
   const page = Math.min(1000, Math.max(1, parseInt(req.query.page, 10) || 1));
-  const order = sort === 'price-low' ? { pricePaise: 1 } : sort === 'price-high' ? { pricePaise: -1 } : { createdAt: -1 };
+  const order = sort === 'price-low' ? { pricePaise: 1, _id: 1 } : sort === 'price-high' ? { pricePaise: -1, _id: 1 } : { createdAt: -1, _id: -1 };
   const [products, total] = await Promise.all([Product.find(filter).sort(order).skip((page-1)*12).limit(12), Product.countDocuments(filter)]);
   res.json({ products, page, pages: Math.max(1, Math.ceil(total/12)), total });
 });

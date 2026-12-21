@@ -16,6 +16,8 @@ const Product = mongoose.model('Product', new Schema({
   category: { type: String, required: true, maxlength: 50 },
   pricePaise: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
   stock: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  sku: { type: String, unique: true, sparse: true },
+  imageKey: String, variant: String, edition: String,
   active: { type: Boolean, default: true }
 }, { timestamps: true }));
 const Session = mongoose.model('Session', new Schema({
@@ -28,4 +30,11 @@ const Order = mongoose.model('Order', new Schema({
   paymentMethod: { type: String, enum: ['cod'], default: 'cod' },
   status: { type: String, enum: ['placed', 'shipped', 'delivered'], default: 'placed' }
 }, { timestamps: true }));
-module.exports = { User, Product, Session, Order };
+const Otp = mongoose.model('Otp', new Schema({
+  _id: String, challenge: {type:String,required:true}, email: String,
+  purpose: {type:String,enum:['login','register']}, user: Schema.Types.ObjectId,
+  name: String, passwordHash: {type:String,select:false}, digest: {type:String,select:false},
+  attempts: Number, expiresAt: {type:Date,index:{expires:0}}, nextSendAt: Date,
+  consumed: {type:Boolean,default:false}
+}, {timestamps:true}));
+module.exports = { User, Product, Session, Order, Otp };
