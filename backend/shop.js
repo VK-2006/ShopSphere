@@ -10,7 +10,13 @@ router.get('/products', async (req, res) => {
   if (category) filter.category = category;
   const page = Math.min(1000, Math.max(1, parseInt(req.query.page, 10) || 1));
   const order = sort === 'price-low' ? { pricePaise: 1, _id: 1 } : sort === 'price-high' ? { pricePaise: -1, _id: 1 } : { createdAt: -1, _id: -1 };
-  const [products, total] = await Promise.all([Product.find(filter).sort(order).skip((page-1)*12).limit(12), Product.countDocuments(filter)]);
+  const [products, total] = await Promise.all([Product.find(filter).select('_id sku name description category pricePaise stock active imageKey variant edition').sort(order).skip((page-1)*12).limit(12).lean(), Product.countDocuments(filter)]);
+  // The catalog contains public products, never session or customer data.
+  // Search and administrative fresh reads are intentionally not cached.
+  if (!search && !req.query.fresh && !req.get('authorization')) {
+    res.set('Cache-Control','public, max-age=5');
+    res.set('Vercel-CDN-Cache-Control','public, s-maxage=30, stale-while-revalidate=30');
+  }
   res.json({ products, page, pages: Math.max(1, Math.ceil(total/12)), total });
 });
 router.get('/products/:id', async (req,res) => {

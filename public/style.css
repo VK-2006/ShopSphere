@@ -25,3 +25,29 @@ body.dark{--bg:#101721;--paper:#182331;--ink:#f7f1e5;--muted:#afbac5;--border:#3
 @media(max-width:780px){.departments{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{min-height:0}.hero h1{font-size:clamp(38px,6vw,60px)}.catalog-controls{padding:10px}.grid{gap:12px}.pagination{flex-wrap:wrap}.page-jump{justify-content:center}}
 @media(max-width:510px){.hero{grid-template-columns:1fr}.hero h1{font-size:52px}.department>span{font-size:11px;padding:10px 6px}.department i{display:none}.product h3{font-size:13px}.product-description{min-height:33px}.edition-pill{left:5px;top:6px;font-size:9px;padding:4px 5px}.topbar{font-size:8px}.hero-copy:before{inset:10px}}
 .auth-error{color:#9b2525;background:#fae7e7;border:1px solid #d9a4a4}.dark .auth-error{color:#ffb4b4;background:#3c2229;border-color:#754950}#otp-resend{margin-top:12px;width:100%}
+
+/* Product images use independent 5 × 8 crop positions, loaded near viewport. */
+.artwork.variant-art{background-image:none;background-color:var(--soft);background-size:500% 800%;background-repeat:no-repeat;aspect-ratio:1;min-width:0}
+#products[aria-busy="true"]:has(.product){opacity:.58;pointer-events:none;transition:opacity .15s}
+.variant-art.photo-0.photo-ready{background-image:url("/images/products/sheet-0-v1.webp")}
+.variant-art.photo-1.photo-ready{background-image:url("/images/products/sheet-1-v1.webp")}
+.variant-art.photo-2.photo-ready{background-image:url("/images/products/sheet-2-v1.webp")}
+.variant-art.photo-3.photo-ready{background-image:url("/images/products/sheet-3-v1.webp")}
+.variant-art.photo-4.photo-ready{background-image:url("/images/products/sheet-4-v1.webp")}
+.variant-art.photo-5.photo-ready{background-image:url("/images/products/sheet-5-v1.webp")}
+.variant-art.photo-6.photo-ready{background-image:url("/images/products/sheet-6-v1.webp")}
+.variant-art.photo-7.photo-ready{background-image:url("/images/products/sheet-7-v1.webp")}
+.variant-art.row-0{background-position-y:0.000000%}
+.variant-art.row-1{background-position-y:14.285714%}
+.variant-art.row-2{background-position-y:28.571429%}
+.variant-art.row-3{background-position-y:42.857143%}
+.variant-art.row-4{background-position-y:57.142857%}
+.variant-art.row-5{background-position-y:71.428571%}
+.variant-art.row-6{background-position-y:85.714286%}
+.variant-art.row-7{background-position-y:100.000000%}
+.variant-art.col-0{background-position-x:0.000000%}
+.variant-art.col-1{background-position-x:25.000000%}
+.variant-art.col-2{background-position-x:50.000000%}
+.variant-art.col-3{background-position-x:75.000000%}
+.variant-art.col-4{background-position-x:100.000000%}
+.quick-grid>.artwork.variant-art{height:auto;align-self:center;width:100%;aspect-ratio:1}
