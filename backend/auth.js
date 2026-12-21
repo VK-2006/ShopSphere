@@ -1,0 +1,42 @@
+const router = require('express').Router();
+const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
+const { User, Session } = require('./models');
+const { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, publicUser, validEmail, validPassword } = require('./utils');
+router.post('/register', async (req, res) => {
+  const { name, email, password } = req.body;
+  if (typeof name !== 'string' || !name.trim() || name.length > 80 || !validEmail(email) || !validPassword(password)) fail(400, 'Enter a valid name, email and password (10+ characters, max 72 bytes)');
+  const user = await User.create({ name, email, password: await bcrypt.hash(password, 12) });
+  res.status(201).json({ user: publicUser(user), accessToken: await newSession(user, res) });
+});
+router.post('/login', async (req, res) => {
+  const { email, password } = req.body;
+  if (!validEmail(email) || !validPassword(password)) fail(401, 'Invalid credentials');
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
+  if (!user || !await bcrypt.compare(password, user.password)) fail(401, 'Invalid credentials');
+  res.json({ user: publicUser(user), accessToken: await newSession(user, res) });
+});
+router.post('/refresh', async (req, res) => {
+  const old = req.cookies.refresh;
+  if (!old) fail(401, 'Please sign in');
+  const raw = crypto.randomBytes(32).toString('hex');
+  // Atomically replace the stored hash; the previous refresh token cannot be used again.
+  const session = await Session.findOneAndUpdate({ hash: hash(old), expiresAt: { $gt: new Date() } }, { hash: hash(raw), expiresAt: new Date(Date.now() + DAYS) }, { new: true });
+  if (!session) fail(401, 'Session expired');
+  const user = await User.findById(session.user);
+  if (!user) fail(401, 'Account not found');
+  res.cookie('refresh', raw, { ...cookieOptions, maxAge: DAYS });
+  res.json({ user: publicUser(user), accessToken: accessToken(user, session) });
+});
+router.post('/logout', async (req, res) => {
+  if (req.cookies.refresh) await Session.deleteOne({ hash: hash(req.cookies.refresh) });
+  res.clearCookie('refresh', cookieOptions).json({ message: 'Logged out' });
+});
+router.get('/me', protect, (req, res) => res.json(publicUser(req.user)));
+router.patch('/theme', protect, async (req, res) => {
+  if (!['dark','light'].includes(req.body.theme)) fail(400, 'Invalid theme');
+  req.user.theme = req.body.theme;
+  await req.user.save();
+  res.json(publicUser(req.user));
+});
+module.exports = router;

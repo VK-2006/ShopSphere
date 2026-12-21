@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopSphere | Everyday essentials</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><a class="brand" href="/">Shop<span>Sphere</span></a><nav>
+<button data-view="catalog">Shop</button><button data-view="wishlist">Wishlist</button><button data-view="cart">Cart</button><button data-view="orders">Orders</button><button id="admin-nav" data-view="admin" hidden>Admin</button><button id="theme" aria-label="Toggle dark mode">Theme</button><button id="account">Sign in</button>
+</nav></header>
+<main>
+<p id="notice" role="status"></p>
+<section id="catalog">
+<div class="hero"><p>THE EVERYDAY COLLECTION</p><h1>Find something<br>you'll love.</h1><p>Essentials for your space, your style and your everyday.</p></div>
+<div class="toolbar"><h2>Explore products</h2><form id="filters"><input name="search" placeholder="Search products" aria-label="Search products"><select name="category" aria-label="Category"><option value="">All categories</option><option>Accessories</option><option>Electronics</option><option>Home</option><option>Fashion</option></select><select name="sort" aria-label="Sort"><option value="newest">Latest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><button>Search</button></form></div>
+<div id="products" class="grid"></div><div class="pagination"><button id="previous">Previous</button><span id="page"></span><button id="next">Next</button></div>
+</section>
+<section id="auth" hidden><h1>Welcome to ShopSphere</h1><div class="grid"><form id="login" class="panel"><h2>Sign in</h2><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button>Sign in</button></form><form id="register" class="panel"><h2>Create account</h2><label>Name<input name="name" required maxlength="80"></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="10" required></label><button>Register</button></form></div></section>
+<section id="wishlist" hidden><h1>Your wishlist</h1><div id="saved" class="grid"></div></section>
+<section id="cart" hidden><h1>Your cart</h1><div id="cart-items"></div><h2 id="cart-total"></h2><form id="checkout" class="panel"><h2>Delivery</h2><label>Address<textarea name="address" required minlength="10" maxlength="500"></textarea></label><p>Payment: Cash on delivery</p><button>Place order</button></form></section>
+<section id="orders" hidden><h1>Your orders</h1><div id="order-list"></div></section>
+<section id="admin" hidden><h1>Store dashboard</h1><p id="stats"></p><form id="product-form" class="panel"><h2>Add or edit product</h2><input name="id" type="hidden"><label>Name<input name="name" required></label><label>Description<textarea name="description" required></textarea></label><label>Category<input name="category" required></label><label>Price (INR)<input name="price" type="number" min="0" step=".01" required></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><button>Save product</button><button type="reset">Reset</button></form><h2>Catalog</h2><div id="admin-products"></div><h2>Orders</h2><div id="admin-orders"></div></section>
+</main><footer>ShopSphere · Full-stack learning project</footer>
+</body></html>

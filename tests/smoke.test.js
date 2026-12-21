@@ -1,0 +1,12 @@
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const app=require('../backend/server');
+const {hash,validEmail,validPassword}=require('../backend/utils');
+let server,base;
+before(async()=>{await new Promise(resolve=>{server=app.listen(0,'127.0.0.1',resolve)});base='http://127.0.0.1:'+server.address().port});
+after(()=>new Promise(resolve=>server.close(resolve)));
+test('frontend can be served',async()=>{const r=await fetch(base);assert.equal(r.status,200);assert.match(await r.text(),/ShopSphere/)});
+test('unauthenticated cart is rejected',async()=>{const r=await fetch(base+'/api/cart');assert.equal(r.status,401)});
+test('invalid registration rejected before DB access',async()=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'A',email:'bad',password:'short'})});assert.equal(r.status,400)});
+test('cross-site writes rejected',async()=>{const r=await fetch(base+'/api/auth/logout',{method:'POST',headers:{'Sec-Fetch-Site':'cross-site'}});assert.equal(r.status,403)});
+test('refresh secrets are hashed and credentials validated',()=>{assert.equal(hash('example').length,64);assert.notEqual(hash('one'),hash('two'));assert.equal(validEmail('student@example.com'),true);assert.equal(validEmail('student'),false);assert.equal(validPassword('long-password'),true);assert.equal(validPassword('short'),false)});

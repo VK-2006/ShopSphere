@@ -1,0 +1,35 @@
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
+const { Session, User } = require('./models');
+const DAYS = 7 * 24 * 60 * 60 * 1000;
+const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/api/auth' };
+function fail(status, message) { throw Object.assign(new Error(message), { status }); }
+function accessToken(user, session) {
+  return jwt.sign({ sid: String(session._id) }, process.env.JWT_SECRET, {
+    subject: String(user._id), algorithm: 'HS256', expiresIn: '15m', issuer: 'shopsphere', audience: 'shopsphere-web'
+  });
+}
+async function newSession(user, res) {
+  const raw = crypto.randomBytes(32).toString('hex');
+  const session = await Session.create({ user: user._id, hash: hash(raw), expiresAt: new Date(Date.now() + DAYS) });
+  res.cookie('refresh', raw, { ...cookieOptions, maxAge: DAYS });
+  return accessToken(user, session);
+}
+async function protect(req, res, next) {
+  let claims;
+  try {
+    const token = (req.get('authorization') || '').match(/^Bearer (\S+)$/)?.[1];
+    claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'shopsphere', audience: 'shopsphere-web' });
+  } catch { return next(Object.assign(new Error('Please sign in'), { status: 401 })); }
+  const session = await Session.findOne({ _id: claims.sid, user: claims.sub, expiresAt: { $gt: new Date() } });
+  if (!session) fail(401, 'Session expired');
+  req.user = await User.findById(claims.sub);
+  if (!req.user) fail(401, 'Account not found');
+  next();
+}
+function admin(req, res, next) { if (req.user.role !== 'admin') fail(403, 'Admin only'); next(); }
+function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme }; }
+function validEmail(email) { return typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
+function validPassword(password) { return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72; }
+module.exports = { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };

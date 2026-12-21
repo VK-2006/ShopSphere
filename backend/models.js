@@ -1,0 +1,31 @@
+const mongoose = require('mongoose');
+const { Schema } = mongoose;
+const ref = model => ({ type: Schema.Types.ObjectId, ref: model, required: true });
+const item = new Schema({ product: ref('Product'), quantity: { type: Number, min: 1, max: 99, required: true } }, { _id: false });
+const User = mongoose.model('User', new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 80 },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true, select: false },
+  role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
+  theme: { type: String, enum: ['light', 'dark'], default: 'light' },
+  cart: [item], wishlist: [ref('Product')]
+}, { timestamps: true }));
+const Product = mongoose.model('Product', new Schema({
+  name: { type: String, required: true, maxlength: 120 },
+  description: { type: String, required: true, maxlength: 2000 },
+  category: { type: String, required: true, maxlength: 50 },
+  pricePaise: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  stock: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  active: { type: Boolean, default: true }
+}, { timestamps: true }));
+const Session = mongoose.model('Session', new Schema({
+  user: ref('User'), hash: { type: String, required: true, unique: true },
+  expiresAt: { type: Date, required: true, index: { expires: 0 } }
+}, { timestamps: true }));
+const Order = mongoose.model('Order', new Schema({
+  user: ref('User'), items: [{ product: ref('Product'), name: String, pricePaise: Number, quantity: Number }],
+  totalPaise: { type: Number, required: true }, address: { type: String, required: true },
+  paymentMethod: { type: String, enum: ['cod'], default: 'cod' },
+  status: { type: String, enum: ['placed', 'shipped', 'delivered'], default: 'placed' }
+}, { timestamps: true }));
+module.exports = { User, Product, Session, Order };
