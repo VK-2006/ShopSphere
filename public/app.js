@@ -113,10 +113,51 @@ function productCard(p){
 }
 function quantityControl(initial,max,onChange){let value=initial;const wrap=node('div',undefined,'qty'),num=node('span',String(value));const minus=button('−',()=>{if(value>1){value--;update()}},'');const plus=button('+',()=>{if(value<max){value++;update()}},'');minus.setAttribute('aria-label','Decrease quantity');plus.setAttribute('aria-label','Increase quantity');function update(){num.textContent=value;minus.disabled=value<=1;plus.disabled=value>=max;onChange(value)}wrap.append(minus,num,plus);update();return wrap}
 function quickView(p){
-  let quantity=1;const grid=node('div',undefined,'quick-grid'),copy=node('div',undefined,'quick-copy');
-  copy.append(node('span',p.category,'tag'),node('h2',p.name),node('p',p.description),node('strong',money(p.pricePaise),'price'),node('p',p.stock+' available'));
-  if(p.stock)copy.append(quantityControl(1,Math.min(99,p.stock),q=>quantity=q));const add=button('Add to bag →',async()=>{await addProduct(p,quantity);if(user&&$('quick-view').open)$('quick-view').close()},'primary-button');add.disabled=!p.stock||!p.active;copy.append(add,button(savedIds.has(String(p._id))?'Remove from wishlist':'Save to wishlist',()=>saveProduct(p),'text-button'));
-  grid.append(artwork(p),copy);$('quick-content').replaceChildren(grid);if(!$('quick-view').open)$('quick-view').showModal()
+  const dialog=$('quick-view'),available=Boolean(p.active&&p.stock>0);
+  let quantity=1;
+  const grid=node('div',undefined,'quick-grid'),media=node('div',undefined,'quick-media'),copy=node('div',undefined,'quick-copy');
+  const oldArt=$('quick-content').querySelector('.variant-art');if(oldArt)imageObserver?.unobserve(oldArt);
+  const photo=artwork(p);photo.classList.add('quick-photo','photo-ready');imageObserver?.unobserve(photo);
+  const frame=node('figure',undefined,'quick-photo-frame');frame.append(photo);
+  const caption=node('figcaption','Illustrative product image','quick-caption');frame.append(caption);media.append(frame);
+  const title=node('h2',p.name,'quick-title');title.id='quick-title';
+  const category=node('span',p.category,'quick-category');
+  const price=node('strong',money(p.pricePaise),'quick-price');
+  const stock=node('span',available?'In stock · '+p.stock+' available':'Currently unavailable','quick-stock'+(available?'':' unavailable'));
+  const pricing=node('div',undefined,'quick-pricing');pricing.append(price,stock);
+  const description=node('p',p.description,'quick-description');
+  copy.append(category,title,pricing,description);
+  const details=node('dl',undefined,'quick-specs');
+  for(const [label,value] of [['Edition',p.edition],['Color / variant',p.variant],['SKU',p.sku]]){
+    if(!value)continue;const cell=node('div',undefined,'quick-spec');cell.append(node('dt',label),node('dd',value));details.append(cell);
+  }
+  if(details.children.length)copy.append(details);
+  const purchase=node('div',undefined,'quick-purchase'),total=node('strong',money(p.pricePaise),'quick-total-value'),totalRow=node('div',undefined,'quick-total');
+  totalRow.append(node('span','Subtotal'),total);totalRow.setAttribute('aria-live','polite');
+  if(available){
+    const quantityRow=node('div',undefined,'quick-quantity');quantityRow.append(node('span','Quantity','quick-qty-label'),quantityControl(1,Math.min(99,p.stock),q=>{quantity=q;total.textContent=money(p.pricePaise*q)}));purchase.append(quantityRow,totalRow);
+  }
+  const status=node('p','','quick-status');status.setAttribute('role','status');status.hidden=true;
+  const feedback=(message,error=false)=>{status.textContent=message;status.classList.toggle('is-error',error);status.hidden=!message};
+  const actions=node('div',undefined,'quick-actions');
+  const add=button(available?'Add to shopping bag':'Sold out',async()=>{
+    if(!available)return;
+    add.disabled=true;save.disabled=true;feedback('Adding to your bag…');
+    try{await addProduct(p,quantity);if(user&&dialog.open)dialog.close()}
+    catch(e){feedback(e.message||'Could not update your bag. Please try again.',true)}
+    finally{add.disabled=!available;save.disabled=false}
+  },'primary-button quick-add');add.disabled=!available;
+  const save=button('',async()=>{
+    save.disabled=true;add.disabled=true;feedback('');
+    try{await saveProduct(p);if(user&&dialog.open){updateSave();feedback(savedIds.has(String(p._id))?'Saved to your wishlist.':'Removed from your wishlist.')}}
+    catch(e){feedback(e.message||'Could not update your wishlist. Please try again.',true)}
+    finally{save.disabled=false;add.disabled=!available}
+  },'secondary-button quick-save');
+  function updateSave(){const saved=savedIds.has(String(p._id));save.textContent=saved?'♥  Saved to wishlist':'♡  Save to wishlist';save.setAttribute('aria-pressed',String(saved));save.classList.toggle('is-saved',saved)}
+  updateSave();actions.append(add,save);purchase.append(actions,status);copy.append(purchase);
+  copy.append(node('p','Cash on delivery · Demo store','quick-note'));
+  grid.append(media,copy);$('quick-content').replaceChildren(grid);
+  if(!dialog.open)dialog.showModal();dialog.scrollTop=0;$('close-quick').focus();
 }
 function catalogKey(pageNumber){
   const query=new URLSearchParams(new FormData($('filters')));query.set('page',pageNumber);return query.toString();
