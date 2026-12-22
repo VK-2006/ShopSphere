@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const otp = require('./otp');
 const { User, Session } = require('./models');
-const { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, publicUser, validEmail, validPassword } = require('./utils');
+const { ensureActive, DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, publicUser, validEmail, validPassword } = require('./utils');
 router.get('/config', (req,res)=>res.json({emailOtp:otp.configured(),otpRequired:otp.required(),otpDelivery:otp.deliveryMode(),sessionPresent:Boolean(req.cookies.refresh)}));
 router.post('/register', async (req, res) => {
   const { name, email, password } = req.body || {};
@@ -21,6 +21,7 @@ router.post('/login', async (req, res) => {
   if (!validEmail(email) || !validPassword(password)) fail(401, 'Invalid credentials');
   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
   if (!user || !await bcrypt.compare(password, user.password)) fail(401, 'Invalid credentials');
+  ensureActive(user);
   if(otp.required())return res.status(202).json(await otp.issue({email:user.email,user:user._id,purpose:'login',name:null,passwordHash:null}));
   res.json({ user: publicUser(user), accessToken: await newSession(user, res) });
 });
@@ -30,7 +31,7 @@ router.post('/verify-otp', async(req,res)=>{
   const user=challenge.purpose==='register'
     ? await User.create({name:challenge.name,email:challenge.email,password:challenge.passwordHash})
     : await User.findById(challenge.user);
-  if(!user)fail(401,'Account not found');
+  ensureActive(user);
   res.json({user:publicUser(user),accessToken:await newSession(user,res)});
 });
 router.post('/refresh', async (req, res) => {
@@ -41,7 +42,7 @@ router.post('/refresh', async (req, res) => {
   const session = await Session.findOneAndUpdate({ hash: hash(old), expiresAt: { $gt: new Date() } }, { hash: hash(raw), expiresAt: new Date(Date.now() + DAYS) }, { new: true });
   if (!session) {res.clearCookie('refresh',cookieOptions);fail(401, 'Session expired');}
   const user = await User.findById(session.user);
-  if (!user) fail(401, 'Account not found');
+  if (!user || user.suspended) { await Session.deleteOne({_id:session._id});res.clearCookie('refresh',cookieOptions);ensureActive(user); }
   res.cookie('refresh', raw, { ...cookieOptions, maxAge: DAYS });
   res.json({ user: publicUser(user), accessToken: accessToken(user, session) });
 });

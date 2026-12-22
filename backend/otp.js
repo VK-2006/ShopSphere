@@ -7,7 +7,8 @@ const TTL=5*60*1000, COOLDOWN=60*1000, MAX_ATTEMPTS=5;
 // Gmail when no override is set. Partial configuration never bypasses OTP.
 function provider(){
   const choice=(process.env.OTP_PROVIDER||'').trim().toLowerCase();
-  if(choice)return ['gmail','resend'].includes(choice)?choice:'invalid';
+  if(choice)return ['gmail','resend','brevo'].includes(choice)?choice:'invalid';
+  if(process.env.BREVO_API_KEY||process.env.BREVO_SENDER_EMAIL)return 'brevo';
   if(process.env.GMAIL_USER||process.env.GMAIL_APP_PASSWORD)return 'gmail';
   if(process.env.RESEND_API_KEY||process.env.OTP_FROM_EMAIL)return 'resend';
   return 'none';
@@ -16,6 +17,7 @@ const gmailUser=()=>String(process.env.GMAIL_USER||'').trim();
 const gmailPassword=()=>String(process.env.GMAIL_APP_PASSWORD||'').replace(/\s/g,'');
 const configured=()=>{
   if(provider()==='gmail')return /^[^\s@]+@gmail\.com$/i.test(gmailUser())&&/^[a-zA-Z0-9]{16}$/.test(gmailPassword());
+  if(provider()==='brevo')return Boolean(process.env.BREVO_API_KEY?.trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(process.env.BREVO_SENDER_EMAIL||'').trim()));
   return provider()==='resend'&&Boolean(process.env.RESEND_API_KEY&&process.env.OTP_FROM_EMAIL);
 };
 const required=()=>process.env.OTP_REQUIRED==='true'||provider()!=='none';
@@ -41,6 +43,16 @@ function getGmailTransport(){
 async function sendMail(email,code){
   const subject='Your ShopSphere verification code';
   const text='Your ShopSphere code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, ignore this email.';
+  if(provider()==='brevo'){
+    let response;
+    try{response=await fetch('https://api.brevo.com/v3/smtp/email',{
+      method:'POST',headers:{'api-key':process.env.BREVO_API_KEY.trim(),'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({sender:{name:'ShopSphere',email:process.env.BREVO_SENDER_EMAIL.trim()},to:[{email}],subject,textContent:text,tags:['shopsphere-otp']}),
+      signal:AbortSignal.timeout(8000)
+    })}catch{console.warn('Brevo OTP delivery request failed');fail(503,'Unable to send verification email. Please try again in a minute.')}
+    if(!response.ok){console.warn('Brevo OTP delivery rejected; HTTP status '+response.status);fail(503,'Unable to send verification email. Please contact support if this continues.')}
+    return;
+  }
   if(provider()==='gmail'){
     try{
       const info=await getGmailTransport().sendMail({from:{name:'ShopSphere',address:gmailUser()},to:email,subject,text});

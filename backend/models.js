@@ -7,6 +7,8 @@ const User = mongoose.model('User', new Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true, select: false },
   role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
+  suspended: { type:Boolean, default:false },
+  suspendedAt: Date, suspensionReason: {type:String,maxlength:300},
   theme: { type: String, enum: ['light', 'dark'], default: 'light' },
   phone: { type: String, trim:true, maxlength:25, default:'' },
   address: { type: String, trim:true, maxlength:500, default:'' },
@@ -54,10 +56,19 @@ const reviewSchema = new Schema({
   rating: {type:Number,required:true,min:1,max:5,validate:Number.isInteger},
   comment: {type:String,required:true,trim:true,minlength:10,maxlength:1500},
   hidden: {type:Boolean,default:false},
+  moderatedAt: Date, moderationReason: {type:String,maxlength:300},
+  originalComment: {type:String,select:false},
   helpful: [{type:Schema.Types.ObjectId,ref:'User'}],
   reports: [{type:Schema.Types.ObjectId,ref:'User'}]
 }, {timestamps:true});
 reviewSchema.index({product:1,user:1},{unique:true});
 reviewSchema.index({product:1,hidden:1,createdAt:-1});
 const Review = mongoose.model('Review',reviewSchema);
-module.exports = { User, Product, Session, Order, Otp, Contact, Review };
+const Message = mongoose.model('Message',new Schema({
+  user: ref('User'), sender: {type:String,enum:['admin','customer'],required:true},
+  senderName: {type:String,required:true,maxlength:80},
+  body: {type:String,trim:true,required:true,maxlength:2000},
+  readAt: Date
+},{timestamps:true}));
+Message.schema.index({user:1,createdAt:-1});
+module.exports = { User, Product, Session, Order, Otp, Contact, Review, Message };

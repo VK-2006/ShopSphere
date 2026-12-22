@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { Types } = require('mongoose');
 const { randomUUID } = require('node:crypto');
-const { Product, User, Order, Contact } = require('./models');
+const { Product, User, Order, Contact, Message } = require('./models');
 const { summaries, reviewRouter } = require('./reviews');
 const { protect, admin, fail, validEmail } = require('./utils');
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -30,7 +30,12 @@ router.get('/products/:id', async (req,res) => {
 function productFields(body={}) {
   const {name, description, category, pricePaise, stock} = body;
   if (![name,description,category].every(v => typeof v === 'string' && v.trim()) || !Number.isSafeInteger(pricePaise) || pricePaise < 0 || pricePaise > 1000000000 || !Number.isSafeInteger(stock) || stock < 0) fail(400, 'Invalid product details');
-  return { name, description, category, pricePaise, stock };
+  const extras={};
+  for(const [key,max] of [['variant',80],['edition',80]])if(body[key]!==undefined){
+    if(typeof body[key]!=='string'||body[key].trim().length>max)fail(400,'Invalid '+key);extras[key]=body[key].trim();
+  }
+  if(body.imageKey!==undefined){if(!['','earbuds','watch','speaker','keyboard','tee','hoodie','handbag','shoe','light','plant','pillow','pot','perfume','skincare','mat','bottle'].includes(body.imageKey))fail(400,'Invalid image selection');extras.imageKey=body.imageKey;}
+  return { name:name.trim(), description:description.trim(), category:category.trim(), pricePaise, stock,...extras };
 }
 router.post('/products', protect, admin, async (req,res) => res.status(201).json(await Product.create(productFields(req.body))));
 router.put('/products/:id', protect, admin, async (req,res) => {
@@ -50,6 +55,7 @@ router.post('/contact', require('express-rate-limit')({windowMs:15*60*1000,limit
   res.status(201).json({reference:String(entry._id),message:'Your message has been saved to the support inbox.'});
 });
 router.use(reviewRouter);
+router.use(require('./management'));
 router.use(protect);
 router.get('/admin/contact',admin,async(req,res)=>{
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
@@ -141,5 +147,5 @@ router.patch('/admin/orders/:id', admin, async (req,res) => {
   const order=await Order.findOneAndUpdate({_id:req.params.id,status:previous},{status:req.body?.status},{new:true});
   if(!order) fail(409,'Order not found or invalid transition'); res.json(order);
 });
-router.get('/admin/stats', admin, async (req,res) => {const [users,products,orders]=await Promise.all([User.countDocuments(),Product.countDocuments({active:true}),Order.countDocuments()]);res.json({users,products,orders})});
+router.get('/admin/stats', admin, async (req,res) => {const [users,products,orders,suspended,unreadMessages]=await Promise.all([User.countDocuments(),Product.countDocuments({active:true}),Order.countDocuments(),User.countDocuments({suspended:true}),Message.countDocuments({sender:'customer',readAt:{$exists:false}})]);res.json({users,products,orders,suspended,unreadMessages})});
 module.exports = router;

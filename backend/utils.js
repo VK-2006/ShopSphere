@@ -10,7 +10,9 @@ function accessToken(user, session) {
     subject: String(user._id), algorithm: 'HS256', expiresIn: '15m', issuer: 'shopsphere', audience: 'shopsphere-web'
   });
 }
+function ensureActive(user) { if (!user) fail(401, 'Account not found'); if (user.suspended) fail(403, 'Your account is suspended. Contact support.'); }
 async function newSession(user, res) {
+  ensureActive(user);
   const raw = crypto.randomBytes(32).toString('hex');
   const session = await Session.create({ user: user._id, hash: hash(raw), expiresAt: new Date(Date.now() + DAYS) });
   res.cookie('refresh', raw, { ...cookieOptions, maxAge: DAYS });
@@ -28,11 +30,11 @@ async function protect(req, res, next) {
   ]);
   if (!session) fail(401, 'Session expired');
   req.user = user;
-  if (!req.user) fail(401, 'Account not found');
+  ensureActive(req.user);
   next();
 }
 function admin(req, res, next) { if (req.user.role !== 'admin') fail(403, 'Admin only'); next(); }
 function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme, phone:user.phone||'', address:user.address||'', createdAt:user.createdAt, bagCount:(user.cart||[]).reduce((sum,item)=>sum+item.quantity,0), wishlistIds:(user.wishlist||[]).filter(Boolean).map(String) }; }
 function validEmail(email) { return typeof email === 'string' && email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()); }
 function validPassword(password) { return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72; }
-module.exports = { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };
+module.exports = { ensureActive, DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };

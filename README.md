@@ -130,3 +130,35 @@ automated sending and is intended here for small-scale demonstrations, not a
 guaranteed production transactional email service. For real customer traffic,
 prefer a verified transactional sender. Test actual delivery from Vercel before
 using this app with real accounts.
+
+## Administration and customer support
+
+The administrator dashboard is available only to users with the server-side
+`admin` role. Products can be created, edited, removed from the public catalog,
+and restored; archival preserves order references. Customers can be suspended
+with a reason: protected requests, password login, OTP verification and token
+refresh check the account status, and suspension revokes refresh sessions and
+outstanding login challenges. Admin accounts cannot be suspended from this UI.
+The Reviews area supports pagination, reported-only filtering, hiding,
+restoring, deleting, and moderation of written comments. Moderator edits retain
+the original comment and publicly identify the edit and reason; star ratings
+cannot be changed by administrators. The Customers area includes private
+two-way support conversations, with the customer side accessible in My profile.
+
+### Brevo OTP delivery
+
+Create a Brevo account and verify a sender email in Brevo's Senders settings.
+Transactional sending must be approved and available on that account.
+In the deployment environment set:
+```dotenv
+OTP_PROVIDER=brevo
+BREVO_API_KEY=<secret from Brevo>
+BREVO_SENDER_EMAIL=<verified sender address>
+OTP_REQUIRED=true
+```
+Do not put a real key into Git or client-side JavaScript. Redeploy after setting
+the variables. `GET /api/auth/config` reports `otpDelivery: "brevo"` when the
+configuration is present; this alone does not confirm inbox delivery. Test
+registration using a real authorized recipient. Unconfigured or rejected
+delivery fails closed. The code remains hashed, expires after five minutes,
+and is consumed atomically.
