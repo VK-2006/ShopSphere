@@ -40,6 +40,25 @@ function getGmailTransport(){
   }
   return gmailTransport;
 }
+// Never log Brevo's raw response or recipient details. Classify into a fixed
+// vocabulary so operators can distinguish provider restrictions from app bugs.
+async function brevoFailure(response){
+  let error={};try{error=await response.json()||{}}catch{}
+  const code=typeof error.code==='string'?error.code:'';
+  const message=typeof error.message==='string'?error.message.toLowerCase():'';
+  const known=new Set(['unauthorized','permission_denied','account_under_validation','not_enough_credits','invalid_parameter','missing_parameter','duplicate_request','out_of_range','document_not_found','method_not_allowed']);
+  let reason='provider_rejected';
+  if(/\bip\b/.test(message)&&/authoriz|authoris|recogniz|recognis|allowlist|whitelist|block|forbid/.test(message))reason='ip_restricted';
+  else if(/sender|from address/.test(message)&&/invalid|verify|verified|authoriz|authoris|not found|not allowed|domain/.test(message))reason='sender_restricted';
+  else if(code==='account_under_validation'||/account.*(validation|activat|suspend|restrict)/.test(message))reason='account_restricted';
+  else if(code==='not_enough_credits'||response.status===402)reason='credits_or_activation';
+  else if(response.status===429)reason='rate_limited';
+  else if(response.status===401)reason='api_authentication';
+  else if(response.status===403)reason='permission_denied';
+  else if(response.status>=500)reason='provider_unavailable';
+  else if(response.status===400)reason='invalid_request';
+  return {reason,code:known.has(code)?code:'unknown'};
+}
 async function sendMail(email,code){
   const subject='Your ShopSphere verification code';
   const text='Your ShopSphere code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, ignore this email.';
@@ -50,7 +69,12 @@ async function sendMail(email,code){
       body:JSON.stringify({sender:{name:'ShopSphere',email:process.env.BREVO_SENDER_EMAIL.trim()},to:[{email}],subject,textContent:text,tags:['shopsphere-otp']}),
       signal:AbortSignal.timeout(8000)
     })}catch{console.warn('Brevo OTP delivery request failed');fail(503,'Unable to send verification email. Please try again in a minute.')}
-    if(!response.ok){console.warn('Brevo OTP delivery rejected; HTTP status '+response.status);fail(503,'Unable to send verification email. Please contact support if this continues.')}
+    if(!response.ok){
+      const diagnostic=await brevoFailure(response);
+      console.warn('Brevo OTP delivery rejected; HTTP status '+response.status+'; reason='+diagnostic.reason+'; code='+diagnostic.code);
+      if(diagnostic.reason==='rate_limited'||diagnostic.reason==='provider_unavailable')fail(503,'Email delivery is temporarily busy. Please try again in a minute.');
+      fail(503,'Verification email could not be sent by the email provider. Please contact ShopSphere support if this continues.');
+    }
     return;
   }
   if(provider()==='gmail'){
@@ -106,4 +130,4 @@ async function verify(challenge,code){
   await Otp.updateOne(filter,{$inc:{attempts:1}});
   fail(401,'Incorrect, expired or already used code. Request a new code if needed.');
 }
-module.exports={configured,required,deliveryMode,issue,resend,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};
+module.exports={brevoFailure,configured,required,deliveryMode,issue,resend,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};

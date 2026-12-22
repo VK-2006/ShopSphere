@@ -15,3 +15,12 @@ test('Brevo uses verified sender and API key; accepted sends hash OTP, rejected 
   try{const issue=()=>otp.issue({email:'customer@example.com',purpose:'register'});const result=await issue();assert.equal(payload.sender.email,'sender@example.com');assert.equal(payload.to[0].email,'customer@example.com');const code=payload.textContent.match(/\b\d{6}\b/)[0];assert.equal(stored.digest,otp.digest(result.challenge,code));assert.equal(result.code,undefined);ok=false;await assert.rejects(issue(),{status:503});assert.equal(stored.consumed,true)}
   finally{global.fetch=orig.fetch;Otp.findOneAndUpdate=orig.findOneAndUpdate;Otp.updateOne=orig.updateOne;delete process.env.BREVO_API_KEY;delete process.env.BREVO_SENDER_EMAIL;delete process.env.OTP_PROVIDER}
 });
+test('Brevo diagnostic redacts response and classifies IP, sender, permission and credits failures',async()=>{
+  const response=(status,code,message)=>({status,json:async()=>({code,message})});
+  assert.deepEqual(await otp.brevoFailure(response(403,'unauthorized','We have detected you are using an unrecognised IP address 192.0.2.1')), {reason:'ip_restricted',code:'unauthorized'});
+  assert.deepEqual(await otp.brevoFailure(response(403,'permission_denied','Sender email is not verified: sender@example.com')), {reason:'sender_restricted',code:'permission_denied'});
+  assert.deepEqual(await otp.brevoFailure(response(403,'account_under_validation','Account validation pending')), {reason:'account_restricted',code:'account_under_validation'});
+  assert.deepEqual(await otp.brevoFailure(response(403,'private-data','private-data')), {reason:'permission_denied',code:'unknown'});
+  assert.equal((await otp.brevoFailure(response(429,'too_many_requests',''))).reason,'rate_limited');
+  assert.equal((await otp.brevoFailure(response(402,'not_enough_credits',''))).reason,'credits_or_activation');
+});
