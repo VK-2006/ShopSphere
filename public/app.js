@@ -381,52 +381,60 @@ window.addEventListener('hashchange',()=>{const target=location.hash.slice(1)||'
 
 // Reviews are keyed by the product ID, not the displayed name or category.
 function ratingBadge(p){
-  const r=p.reviewSummary||{count:0,average:0};
+  const real=p.reviewSummary||{count:0,average:0},demo=!real.count&&Boolean(p.demoReviewSummary?.count),r=demo?p.demoReviewSummary:real;
   const el=node('div',undefined,'rating-badge');el.dataset.ratingProduct=String(p._id);
-  el.append(node('span',r.count?'★'.repeat(Math.round(r.average))+'☆'.repeat(5-Math.round(r.average)):'☆☆☆☆☆','rating-stars'),node('span',r.count?r.average.toFixed(1)+' ('+r.count+')':'No reviews yet','rating-label'));
-  el.setAttribute('aria-label',r.count?r.average+' out of five stars, '+r.count+' reviews':'No reviews yet');return el;
+  el.append(node('span',r.count?'★'.repeat(Math.round(r.average))+'☆'.repeat(5-Math.round(r.average)):'☆☆☆☆☆','rating-stars'),node('span',r.count?r.average.toFixed(1)+(demo?' · Demo':' ('+r.count+')'):'No reviews yet','rating-label'));
+  el.setAttribute('aria-label',r.count?r.average+' out of five stars, '+r.count+(demo?' sample reviews (not customer feedback)':' customer reviews'):'No reviews yet');return el;
 }
-function updateRating(p,summary){
-  p.reviewSummary=summary;catalogCache.clear();
+function updateRating(p,summary,demoSummary){
+  p.reviewSummary=summary;p.demoReviewSummary=demoSummary;catalogCache.clear();
   document.querySelectorAll('[data-rating-product]').forEach(el=>{if(el.dataset.ratingProduct===String(p._id))el.replaceWith(ratingBadge(p))});
 }
 async function loadReviews(p,root,sort='latest',page=1){
   const revision=String(Number(root.dataset.reviewRevision||0)+1);root.dataset.reviewRevision=revision;
   const current=()=>root.isConnected&&root.dataset.reviewRevision===revision;
-  const heading=node('div',undefined,'review-heading');heading.append(node('h2','Customer reviews'),node('p','Feedback from delivered demo orders','muted'));
+  const heading=node('div',undefined,'review-heading');heading.append(node('h2','Customer reviews'),node('p','Share your feedback. Verified demo purchases are marked separately.','muted'));
   const loading=node('p','Loading reviews…','muted');root.replaceChildren(heading,loading);
   try{
     const data=await api('/products/'+p._id+'/reviews?sort='+sort+'&page='+page);
     if(!current())return;
-    page=data.page;updateRating(p,data.summary);
+    page=data.page;updateRating(p,data.summary,data.demoReviewSummary);
     const overview=node('div',undefined,'review-overview'),score=node('div',undefined,'review-score');
-    score.append(node('strong',data.summary.count?data.summary.average.toFixed(1):'—'),node('span',data.summary.count?'★'.repeat(Math.round(data.summary.average))+'☆'.repeat(5-Math.round(data.summary.average)):'☆☆☆☆☆','rating-stars'),node('span',data.summary.count+' review'+(data.summary.count===1?'':'s'),'muted'));
+    score.append(node('strong',data.summary.count?data.summary.average.toFixed(1):'—'),node('span',data.summary.count?'★'.repeat(Math.round(data.summary.average))+'☆'.repeat(5-Math.round(data.summary.average)):'☆☆☆☆☆','rating-stars'),node('span',data.summary.count+' customer review'+(data.summary.count===1?'':'s'),'muted'));
     const bars=node('div',undefined,'rating-distribution');
     for(let i=5;i>=1;i--){const line=node('div',undefined,'rating-line'),bar=node('progress');bar.max=Math.max(1,data.summary.count);bar.value=data.summary.distribution[i-1];bar.setAttribute('aria-label',i+' star reviews');line.append(node('span',i+' ★'),bar,node('span',String(bar.value)));bars.append(line)}
     overview.append(score,bars);root.replaceChildren(heading,overview);
     const controls=node('div',undefined,'review-controls'),label=node('label','Sort reviews '),select=node('select');
     for(const [v,t] of [['latest','Most recent'],['highest','Highest rating'],['lowest','Lowest rating']]){const opt=node('option',t);opt.value=v;select.append(opt)}select.value=sort;select.onchange=()=>loadReviews(p,root,select.value,1);label.append(select);controls.append(label);root.append(controls);
-    if(!data.reviews.length)root.append(node('p','No reviews yet. Be the first to review this product after delivery.','review-empty'));
+    if(!data.reviews.length)root.append(node('p','No customer reviews yet. Be the first to share your feedback.','review-empty'));
     for(const r of data.reviews){
       const card=node('article',undefined,'review-card'),top=node('div',undefined,'review-card-top'),name=node('div');
-      name.append(node('strong',r.author),node('p','✓ Verified demo purchase','verified-label'));
+      name.append(node('strong',r.author),node('p',r.verifiedPurchase?'✓ Verified demo purchase':'Community review · Purchase not verified','verified-label'));
       top.append(name,node('span','★'.repeat(r.rating)+'☆'.repeat(5-r.rating),'rating-stars'));
       card.append(top,node('p',r.comment),node('small',new Date(r.createdAt).toLocaleDateString('en-IN'),'muted'));if(r.moderatedAt)card.append(node('small','Edited by moderation: '+r.moderationReason,'muted'));
       const actions=node('div',undefined,'review-actions'),help=button('Helpful ('+r.helpfulCount+')',async()=>{if(!requireAccount('catalog'))return;const result=await api('/reviews/'+r._id+'/helpful',{method:'POST'});help.textContent='Helpful ('+result.helpfulCount+')';help.disabled=true},'text-button');
       actions.append(help,button('Report',async()=>{if(!requireAccount('catalog'))return;await api('/reviews/'+r._id+'/report',{method:'POST'});notify('Review reported to moderation')},'text-button'));card.append(actions);root.append(card);
     }
     if(data.pages>1){const pagination=node('div',undefined,'pagination'),prev=button('Previous',()=>loadReviews(p,root,sort,page-1)),next=button('Next',()=>loadReviews(p,root,sort,page+1));prev.disabled=page===1;next.disabled=page>=data.pages;pagination.append(prev,node('span',page+' / '+data.pages),next);root.append(pagination)}
-    const formRoot=node('div',undefined,'review-form-wrap');root.append(formRoot);
+    // Examples are distinct from real customer ratings, pagination, votes and moderation.
+    if(data.demoReviews?.length){
+      const samples=node('details',undefined,'demo-review-section');samples.open=!data.summary.count;
+      const title=node('summary','Example reviews · '+data.demoReviewSummary.average.toFixed(1)+' / 5 (demo)');
+      samples.append(title,node('p','Illustrative reviews for this demo storefront. Not written by customers or included in customer ratings.','muted'));
+      const list=node('div',undefined,'demo-review-grid');
+      for(const r of data.demoReviews){const card=node('article',undefined,'review-card'),top=node('div',undefined,'review-card-top');top.append(node('strong',r.author),node('span','★'.repeat(r.rating)+'☆'.repeat(5-r.rating),'rating-stars'));card.append(top,node('p',r.comment),node('small','Sample only · Not a customer experience','verified-label'));list.append(card)}
+      samples.append(list);root.append(samples);
+    }
+    const formRoot=node('div',undefined,'review-form-wrap');overview.after(formRoot);
     if(!user)await authBoot;
     if(!current())return;
     if(!user){formRoot.append(button('Sign in to write a review',()=>requireAccount('catalog'),'primary-button'));return}
     let own;try{own=await api('/products/'+p._id+'/my-review')}catch(e){if(current())formRoot.append(node('p','Your review permissions could not be loaded. Please try again.','muted'),button('Retry',()=>loadReviews(p,root,sort,page)));return}if(!current())return;
     if(own.review?.hidden){formRoot.append(node('p','Your review is currently hidden by moderation.','muted'),button('Delete my review',async()=>{await api('/reviews/'+own.review._id,{method:'DELETE'});await loadReviews(p,root,sort,1)}));return}
-    if(!own.review&&!own.eligible){formRoot.append(node('p','You can write a review once your demo order containing this product is marked delivered.','muted'));return}
     const form=node('form',undefined,'review-form'),stars=node('fieldset'),legend=node('legend','Your rating'),comment=node('textarea'),submit=node('button',own.review?'Update review':'Publish review','primary-button');stars.append(legend);
     for(let i=1;i<=5;i++){const l=node('label'),input=node('input');input.type='radio';input.name='rating';input.value=i;input.required=true;input.checked=own.review?.rating===i;l.append(input,node('span',i+' ★'));stars.append(l)}
     comment.required=true;comment.minLength=10;comment.maxLength=1500;comment.rows=4;comment.value=own.review?.comment||'';comment.placeholder='Share your experience with this product…';comment.setAttribute('aria-label','Your review');
-    submit.type='submit';form.append(node('h3',own.review?'Edit your review':'Write a review'),stars,comment,submit);
+    submit.type='submit';form.append(node('h3',own.review?'Edit your review':'Write a review'),node('p',(own.review?own.review.verifiedPurchase:own.verifiedPurchase)?'Verified demo purchase':'You can review without buying. Your review will be marked as unverified.','muted'),stars,comment,submit);
     if(own.review)form.append(button('Delete my review',async()=>{await api('/reviews/'+own.review._id,{method:'DELETE'});await loadReviews(p,root,sort,1)},'secondary-button'));
     form.onsubmit=e=>{e.preventDefault();run(async()=>{submit.disabled=true;try{const v=new FormData(form);await api(own.review?'/reviews/'+own.review._id:'/products/'+p._id+'/reviews',{method:own.review?'PUT':'POST',body:{rating:Number(v.get('rating')),comment:comment.value}});notify('Review saved');await loadReviews(p,root,sort,1)}finally{submit.disabled=false}})};
     formRoot.append(form);

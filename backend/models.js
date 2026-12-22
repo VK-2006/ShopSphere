@@ -55,6 +55,8 @@ const reviewSchema = new Schema({
   author: {type:String,required:true,maxlength:80},
   rating: {type:Number,required:true,min:1,max:5,validate:Number.isInteger},
   comment: {type:String,required:true,trim:true,minlength:10,maxlength:1500},
+  // Legacy reviews required a delivered order; new reviews explicitly record eligibility.
+  verifiedPurchase: {type:Boolean,default:true},
   hidden: {type:Boolean,default:false},
   moderatedAt: Date, moderationReason: {type:String,maxlength:300},
   originalComment: {type:String,select:false},

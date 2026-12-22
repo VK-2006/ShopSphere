@@ -184,3 +184,6 @@ Redeploy after setting variables. `/api/auth/config` should then report
 request; an accepted SMTP message does not guarantee inbox delivery. Existing
 `BREVO_API_KEY` can be retained for rollback to `OTP_PROVIDER=brevo` without
 changing account-wide API IP settings.
+
+### Product reviews
+Every product includes three deterministic, clearly labeled illustrative demo reviews, including products added later. These examples are generated at read time and do not affect genuine customer scores, counts, votes, reports, or moderation. Any active signed-in user may post one review per product and edit or delete their own published review. Reviews made without a delivered demo order are labeled as unverified, and administrators retain moderation controls.
