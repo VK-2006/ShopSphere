@@ -141,10 +141,10 @@ function productCard(p){
   const productArt=artwork(p);visual.append(productArt,heart,node('span',p.active&&p.stock>0?'In stock':'Sold out','stock-pill'+(!p.active||p.stock<=0?' sold-out':'')));
   const preview=button('Quick view',()=>quickView(p),'image-preview');preview.setAttribute('aria-label','View '+p.name);visual.append(preview);
   if(p.edition)visual.append(node('span',p.edition,'edition-pill'));
-  const info=node('div',undefined,'product-info');info.append(node('span',p.category,'tag'),node('h3',p.name),node('p',p.description,'product-description'),node('p',money(p.pricePaise),'price'));
+  const info=node('div',undefined,'product-info');info.append(node('span',p.category,'tag'),node('h3',p.name),node('p',money(p.pricePaise),'price'));
   info.append(ratingBadge(p));
   const actions=node('div',undefined,'product-actions'),add=button(p.stock&&p.active?'Add to bag +':'Sold out',async()=>{add.disabled=true;const label=add.textContent;add.textContent='Adding…';try{await addProduct(p)}finally{add.disabled=!p.stock||!p.active;add.textContent=label}},'primary-button');add.disabled=!p.stock||!p.active;
-  actions.append(add,button('View',()=>quickView(p),'secondary-button'));if(p.variant){const variant=node('span',p.variant,'variant-label');info.insertBefore(variant,info.lastChild)}info.append(actions);c.append(visual,info);return c
+  actions.append(add,button('View',()=>quickView(p),'secondary-button'));if(p.variant){const variant=node('span',p.variant,'variant-label');info.insertBefore(variant,info.querySelector('.price'))}info.append(actions);c.append(visual,info);return c
 }
 function quantityControl(initial,max,onChange){let value=initial;const wrap=node('div',undefined,'qty'),num=node('span',String(value));const minus=button('−',()=>{if(value>1){value--;update()}},'');const plus=button('+',()=>{if(value<max){value++;update()}},'');minus.setAttribute('aria-label','Decrease quantity');plus.setAttribute('aria-label','Increase quantity');function update(){num.textContent=value;minus.disabled=value<=1;plus.disabled=value>=max;onChange(value)}wrap.append(minus,num,plus);update();return wrap}
 function quickView(p){
@@ -346,6 +346,7 @@ form('product-form',async(data,f)=>{const id=data.id;await api('/products'+(id?'
 $('back-top').onclick=()=>window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 let scrollFrame=0;window.addEventListener('scroll',()=>{if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;$('back-top').hidden=window.scrollY<500})},{passive:true});
 updateUI();
+initEditorialMotion();
 welcomeIntro();
 const initialView=location.hash.slice(1);
 if(availableViews.has(initialView)&&initialView!=='catalog')run(()=>view(initialView));else run(catalog);
@@ -412,4 +413,10 @@ function welcomeIntro(){
   try{if(sessionStorage.getItem('shopsphere-welcomed'))return;sessionStorage.setItem('shopsphere-welcomed','1')}catch{}
   const video=$('welcome-video');let timer;const close=()=>{clearTimeout(timer);video.pause();if(dialog.open)dialog.close()};
   $('intro-skip').onclick=close;$('intro-enter').onclick=close;dialog.addEventListener('close',()=>{clearTimeout(timer);video.pause()},{once:true});dialog.showModal();video.play().then(()=>dialog.classList.add('video-playing')).catch(()=>{});$('intro-skip').focus();timer=setTimeout(close,6200);
+}
+
+function initEditorialMotion(){
+  if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('editorial-visible');observer.unobserve(entry.target)}},{threshold:.12});
+  document.querySelectorAll('.editorial-reveal').forEach(el=>{el.classList.add('editorial-pending');observer.observe(el)});
 }

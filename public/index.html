@@ -2,20 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f6f5f0">
+<meta name="theme-color" content="#151512">
 <title>ShopSphere | The art of everyday living</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/premium.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
 <dialog id="welcome-intro" class="welcome-intro" aria-labelledby="welcome-title">
-  <div class="intro-film" aria-hidden="true"><video id="welcome-video" muted playsinline preload="none" aria-hidden="true"><source src="/images/welcome.mp4" type="video/mp4"></video><div class="intro-shot shot-one"></div><div class="intro-shot shot-two"></div><div class="intro-shot shot-three"></div></div>
+  <div class="intro-film" aria-hidden="true"><video id="welcome-video" muted playsinline preload="none" aria-hidden="true"><source src="/images/welcome-obsidian.mp4" type="video/mp4"></video><div class="intro-shot shot-one"></div><div class="intro-shot shot-two"></div><div class="intro-shot shot-three"></div></div>
   <div class="intro-content"><span class="intro-mark">S</span><h2 id="welcome-title">ShopSphere</h2><p>Discover. Shop. Experience.</p><button id="intro-enter" class="intro-enter" type="button">Explore ShopSphere →</button></div>
   <button id="intro-skip" type="button" class="intro-skip">Skip intro ×</button>
 </dialog>
 <div id="request-progress" class="request-progress" aria-hidden="true" hidden><span></span></div>
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="topbar">THE SHOPSPHERE COLLECTION <span>·</span> Explore six departments <span>·</span> Demo store</div><header class="header">
+<div class="topbar">SHOPSPHERE <span>·</span> THE ART OF EVERYDAY LIVING</div><header class="header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="ShopSphere home"><span class="brand-mark" aria-hidden="true">S</span><span>Shop<span class="brand-accent">Sphere</span></span></a>
     <nav class="main-nav" aria-label="Main navigation">
@@ -39,22 +40,21 @@
   <section id="catalog" class="page">
     <div class="hero">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="tiny-dot"></span> The new ShopSphere edit</p>
-        <h1>Elevate your<br><em>everyday.</em></h1>
-        <p class="hero-description">Discover design-led technology, signature style, and considered essentials — all in one place.</p>
-        <div class="hero-actions"><button id="explore" class="primary-button">Discover the collection <span aria-hidden="true">↗</span></button><button id="hero-category" class="text-button">Shop electronics <span aria-hidden="true">→</span></button></div>
+        <p class="eyebrow"><span class="tiny-dot"></span> The ShopSphere collection</p>
+        <h1>Make every day<br><em>extraordinary.</em></h1>
+        <p class="hero-description">Discover design-led technology, refined style and considered essentials, all curated in one place.</p>
+        <div class="hero-actions"><button id="explore" class="primary-button">Explore the collection <span aria-hidden="true">↗</span></button><button id="hero-category" class="text-button">Shop electronics <span aria-hidden="true">→</span></button></div>
       </div>
       <div class="hero-media">
-        <div class="hero-image artwork headphones" role="img" aria-label="Illustration of premium charcoal wireless headphones"></div>
-        <div class="hero-tag"><span class="hero-tag-icon" aria-hidden="true">♫</span><span><small>Featured pick</small><strong>Wireless headphones</strong></span><span aria-hidden="true">↗</span></div>
+        <div class="hero-image campaign-image" role="img" aria-label="Editorial collection of premium technology, fashion and lifestyle essentials"></div>
       </div>
     </div>
     <div class="service-strip" aria-label="Shopping options">
       <span><i aria-hidden="true">◈</i> Curated essentials</span><span><i aria-hidden="true">✓</i> Cash on delivery</span><span><i aria-hidden="true">♡</i> Save your favourites</span>
     </div>
-    <div class="department-section"><div class="section-heading"><div><p class="eyebrow">Explore by department</p><h2>Something for every side of you.</h2></div></div><div id="departments" class="departments"></div></div>
+    <div class="department-section editorial-reveal"><div class="section-heading"><div><p class="eyebrow">Explore by department</p><h2>Shop by collection.</h2></div></div><div id="departments" class="departments"></div></div>
     <div id="collection" class="collection">
-      <div class="section-heading"><div><p class="eyebrow">Discover the collection</p><h2>Find your next favourite.</h2></div><span class="result-count" id="result-count" aria-live="polite">Loading items…</span></div>
+      <div class="section-heading"><div><p class="eyebrow">Discover the collection</p><h2>The curated collection.</h2></div><span class="result-count" id="result-count" aria-live="polite">Loading items…</span></div>
       <div class="catalog-controls">
         <div class="category-tabs" role="group" aria-label="Filter by category">
           <button class="chip selected" data-category="" aria-pressed="true">All products</button>
@@ -71,7 +71,7 @@
     </div>
   </section>
   <section id="auth" class="page auth-layout" hidden>
-    <aside class="auth-art"><p class="eyebrow">Your own little collection</p><h1>Make it<br><em>yours.</em></h1><p>Save favourites, manage your bag and keep track of orders.</p><div class="artwork backpack" role="img" aria-label="Illustration of a canvas backpack"></div></aside>
+    <aside class="auth-art"><div class="auth-editorial"><p class="eyebrow">Your ShopSphere account</p><h1>Make it<br><em>yours.</em></h1><p>Save favourites, manage your bag and keep track of orders.</p></div></aside>
     <div class="auth-main"><div class="auth-tabs" role="group" aria-label="Account options"><button class="chip selected" id="login-tab" aria-pressed="true">Sign in</button><button class="chip" id="register-tab" aria-pressed="false">Create account</button></div>
       <p id="otp-status" class="security-note muted" hidden></p><p id="auth-error" class="security-note auth-error" role="alert" hidden></p><form id="login" class="panel auth-form"><h1>Welcome back.</h1><p class="muted">Sign in to your ShopSphere account.</p><label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="Enter your password"></label><button class="primary-button">Sign in →</button></form>
       <form id="register" class="panel auth-form" hidden><h1>Join ShopSphere.</h1><p class="muted">Create an account to start your collection.</p><label>Name<input name="name" required maxlength="80" autocomplete="name" placeholder="Your name"></label><label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" minlength="10" required autocomplete="new-password" placeholder="At least 10 characters"></label><button class="primary-button">Create account →</button></form>
@@ -97,10 +97,10 @@
     </div>
   </section>
   <section id="about" class="page info-page" hidden>
-    <div class="story-hero"><div class="story-copy"><p class="eyebrow">About ShopSphere</p><h1>Everyday living,<br><em>thoughtfully edited.</em></h1><p>ShopSphere brings technology, style, home essentials and more into one considered shopping experience.</p><button class="primary-button" data-view="catalog">Explore the collection →</button></div><div class="story-photo artwork headphones" role="img" aria-label="Illustrative premium headphones from the ShopSphere collection"></div></div>
-    <div class="story-intro"><div><p class="eyebrow">Our purpose</p><h2>One destination.<br>Many possibilities.</h2></div><div><p>We built ShopSphere as a full-stack e-commerce learning project with a simple goal: make browsing, saving favourites and placing demo orders feel intuitive and enjoyable.</p><p>Our catalog spans six departments, from everyday fashion and accessories to electronics, home, beauty and sports. Product images are illustrative and the merchandise is fictional; this is a demo storefront, not a real retailer.</p></div></div>
-    <div class="story-stats"><div><strong>300+</strong><span>Catalog products</span></div><div><strong>6</strong><span>Shopping departments</span></div><div><strong>1</strong><span>Connected account experience</span></div></div>
-    <div class="section-heading info-heading"><div><p class="eyebrow">The experience</p><h2>Designed around the way you shop.</h2></div></div><div class="value-grid">
+    <div class="story-hero"><div class="story-copy"><p class="eyebrow">About ShopSphere</p><h1>Everyday living,<br><em>thoughtfully edited.</em></h1><p>ShopSphere brings technology, style, home essentials and more into one considered shopping experience.</p><button class="primary-button" data-view="catalog">Explore the collection →</button></div><div class="story-photo campaign-image" role="img" aria-label="Editorial photograph of products from the ShopSphere collection"></div></div>
+    <div class="story-intro editorial-reveal"><div><p class="eyebrow">Our purpose</p><h2>One destination.<br>Many possibilities.</h2></div><div><p>We built ShopSphere as a full-stack e-commerce learning project with a simple goal: make browsing, saving favourites and placing demo orders feel intuitive and enjoyable.</p><p>Our catalog spans six departments, from everyday fashion and accessories to electronics, home, beauty and sports. Product images are illustrative and the merchandise is fictional; this is a demo storefront, not a real retailer.</p></div></div>
+    <div class="story-stats editorial-reveal"><div><strong>300+</strong><span>Catalog products</span></div><div><strong>6</strong><span>Shopping departments</span></div><div><strong>1</strong><span>Connected account experience</span></div></div>
+    <div class="section-heading info-heading"><div><p class="eyebrow">The experience</p><h2>Designed around the way you shop.</h2></div></div><div class="value-grid editorial-reveal">
       <article><span class="value-icon" aria-hidden="true">◈</span><h3>Discover the collection</h3><p>Browse categories, search products, compare prices and open a detailed product preview.</p></article>
       <article><span class="value-icon" aria-hidden="true">♡</span><h3>Make it personal</h3><p>Save your favourites, update your profile and keep your chosen theme across sign-ins.</p></article>
       <article><span class="value-icon" aria-hidden="true">✓</span><h3>Follow your order</h3><p>Use the demo cash-on-delivery checkout and follow your order status in your account.</p></article>
