@@ -22,7 +22,9 @@ app.use('/api',(req,res)=>res.status(404).json({message:'Route not found'}));
 app.use(express.static(path.join(__dirname,'../public')));
 app.use((err,req,res,next)=>{
   const status=err.status || (err.code===11000?409:['ValidationError','CastError'].includes(err.name)?400:500);
-  if(status===500) console.error(err);
+  // Driver/validation errors may contain customer data or secrets. Keep logs
+  // diagnostic without emitting raw messages, documents or connection details.
+  if(status===500) console.error('ShopSphere internal request failure; category='+(['MongoServerError','MongoNetworkError','MongooseError','TypeError','ReferenceError'].includes(err.name)?err.name:'Error'));
   res.status(status).json({message:status===500?'Server error':err.code===11000?'Email already registered':err.message});
 });
 async function start(){

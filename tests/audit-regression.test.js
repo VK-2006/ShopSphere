@@ -1,0 +1,43 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const {paginated}=require('../backend/utils');
+
+test('pagination reads the requested page once on normal requests',async()=>{
+  const reads=[];const result=await paginated(2,12,async n=>{reads.push(n);return ['item']},async()=>27);
+  assert.deepEqual(reads,[2]);assert.deepEqual(result,{rows:['item'],total:27,page:2,pages:3});
+});
+test('pagination recovers to the last valid page after deletion, or page one when empty',async()=>{
+  const reads=[];const read=async n=>{reads.push(n);return n===2?['last']:[]};
+  assert.deepEqual(await paginated(4,12,read,async()=>13),{rows:['last'],total:13,page:2,pages:2});
+  assert.deepEqual(reads,[4,2]);reads.length=0;
+  assert.deepEqual(await paginated(4,12,read,async()=>0),{rows:[],total:0,page:1,pages:1});assert.deepEqual(reads,[4]);
+});
+const source=fs.readFileSync('public/app.js','utf8');
+const apiSource=source.slice(source.indexOf('async function api('),source.indexOf('const publicViews='));
+const response=(status,data)=>({status,ok:status>=200&&status<300,json:async()=>data});
+function client(overrides={}){
+  const state={accountEpoch:1,token:'account-A',user:{id:'A'},signingOut:false,calls:0,cleared:0,wantedView:'catalog',document:{querySelector:()=>({id:'profile'})},clearAccount(){state.cleared++;state.accountEpoch++;state.token='';state.user=null},switchAuth(){},show(){},...overrides};
+  const context=vm.createContext(state);vm.runInContext(apiSource,context);return state;
+}
+test('expired authenticated write cannot replay under a different account after refresh',async()=>{
+  const c=client();c.request=async()=>{c.calls++;return response(401,{message:'Expired'})};c.refresh=async()=>{c.token='account-B';c.user={id:'B'};c.accountEpoch++};
+  await assert.rejects(c.api('/cart/item/add',{method:'POST',body:{quantity:1}}),/session changed/);assert.equal(c.calls,1);
+});
+test('same-account refresh retries once with the new access token',async()=>{
+  const c=client();const tokens=[];c.request=async(_url,opts)=>{tokens.push(opts.headers.Authorization);return tokens.length===1?response(401,{}):response(200,{ok:true})};c.refresh=async()=>{c.token='refreshed-A'};
+  assert.equal((await c.api('/cart')).ok,true);assert.deepEqual(tokens,['Bearer account-A','Bearer refreshed-A']);
+});
+test('refresh rejection for suspended account clears local private state',async()=>{
+  const c=client();c.request=async()=>response(401,{});c.refresh=async()=>{throw Object.assign(new Error('Your account is suspended. Contact support.'),{status:403})};
+  await assert.rejects(c.api('/cart'),/suspended/);assert.equal(c.cleared,1);assert.equal(c.user,null);
+});
+test('late request response after logout is rejected instead of rendering stale account data',async()=>{
+  const c=client();c.request=async()=>{c.accountEpoch++;c.user=null;c.token='';return response(200,{private:'old account'})};
+  await assert.rejects(c.api('/orders'),/session changed/);
+});
+test('all literal frontend DOM IDs refer to real unique HTML elements',()=>{
+  const html=fs.readFileSync('public/index.html','utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);const set=new Set(ids);assert.equal(ids.length,set.size);
+  for(const m of source.matchAll(/\$\('([^']+)'\)/g))assert.ok(set.has(m[1]),'Missing '+m[1]);
+});

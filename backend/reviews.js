@@ -1,7 +1,7 @@
 const {Router}=require('express');
 const {Types}=require('mongoose');
 const {Product,Order,Review}=require('./models');
-const {protect,admin,fail}=require('./utils');
+const {protect,admin,fail,paginated}=require('./utils');
 const reviewRouter=Router();
 const id=value=>{if(!Types.ObjectId.isValid(value))fail(400,'Invalid ID');return new Types.ObjectId(value)};
 const visible={hidden:{$ne:true}};
@@ -27,9 +27,12 @@ reviewRouter.get('/products/:id/reviews',async(req,res)=>{
   const product=await existingProduct(req.params.id);
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
   const filter={product,...visible};
-  const [rows,groups]=await Promise.all([Review.find(filter).sort(Object.hasOwn(sorts,req.query.sort)?sorts[req.query.sort]:sorts.latest).skip((page-1)*10).limit(10).lean(),Review.aggregate([{$match:filter},{$group:{_id:'$rating',count:{$sum:1}}}])]);
-  const summary=summarize(groups);
-  res.json({reviews:rows.map(serialize),summary,page,pages:Math.max(1,Math.ceil(summary.count/10))});
+  const order=typeof req.query.sort==='string'&&Object.hasOwn(sorts,req.query.sort)?sorts[req.query.sort]:sorts.latest;
+  const read=n=>Review.find(filter).sort(order).skip((n-1)*10).limit(10).lean();
+  const [initial,groups]=await Promise.all([read(page),Review.aggregate([{$match:filter},{$group:{_id:'$rating',count:{$sum:1}}}])]);
+  const summary=summarize(groups),pages=Math.max(1,Math.ceil(summary.count/10)),actualPage=Math.min(page,pages);
+  const rows=actualPage===page?initial:summary.count?await read(actualPage):[];
+  res.json({reviews:rows.map(serialize),summary,page:actualPage,pages});
 });
 reviewRouter.get('/products/:id/my-review',protect,async(req,res)=>{
   const product=await existingProduct(req.params.id);
@@ -57,8 +60,8 @@ for(const [action,key] of [['helpful','helpful'],['report','reports']])reviewRou
 reviewRouter.get('/admin/reviews',protect,admin,async(req,res)=>{
   const filter=req.query.reported==='1'?{'reports.0':{$exists:true}}:{};
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
-  const [reviews,total]=await Promise.all([Review.find(filter).sort({updatedAt:-1}).skip((page-1)*20).limit(20).populate('product','name').lean(),Review.countDocuments(filter)]);
-  res.json({reviews:reviews.map(r=>({...serialize(r),product:r.product?.name,hidden:r.hidden,reportCount:r.reports.length})),total,page,pages:Math.max(1,Math.ceil(total/20))});
+  const {rows:reviews,...info}=await paginated(page,20,n=>Review.find(filter).sort({updatedAt:-1,_id:-1}).skip((n-1)*20).limit(20).populate('product','name').lean(),()=>Review.countDocuments(filter));
+  res.json({reviews:reviews.map(r=>({...serialize(r),product:r.product?.name,hidden:r.hidden,reportCount:r.reports?.length||0})),...info});
 });
 reviewRouter.patch('/admin/reviews/:id',protect,admin,async(req,res)=>{
   if(typeof req.body?.hidden!=='boolean')fail(400,'Invalid moderation action');

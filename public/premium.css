@@ -140,3 +140,24 @@ footer{background:var(--black);color:var(--ivory);border-top:0.0625rem solid #39
 #admin-message-form,#customer-message-form{display:grid;gap:0.75rem}
 #admin-message-form textarea,#customer-message-form textarea{min-height:5.625rem;width:100%;resize:vertical}
 @media(max-width:37.5em){.management-tabs button{padding:0.625rem 0.75rem;font-size:0.75rem}.management-tabs{margin:0.75rem 0}.message-bubble{max-width:94%}}
+
+/* Keep long product/customer text and the narrowest phone layouts within the viewport. */
+.product-info,.line-details,.order-product,.review-card-top,.management-heading,.hero-copy,.story-copy,.auth-main{min-width:0}
+.product-info h3,.order-product,.line-details strong,.review-card-top strong,.support-message,.identity-card h2,.identity-card p{overflow-wrap:anywhere}
+@media(max-width:28.75em){
+  .hero h1{font-size:clamp(2.125rem,11.5vw,3.4375rem);overflow-wrap:anywhere}
+  .story-copy h1{font-size:clamp(2rem,10vw,3rem);overflow-wrap:anywhere}
+  .page-heading h1,.inner-heading h1{font-size:clamp(2rem,10vw,2.875rem);overflow-wrap:anywhere}
+  .hero-actions,.quick-actions,.review-actions{min-width:0;flex-wrap:wrap}
+  .product-actions button{min-height:2.5rem;white-space:normal}
+  .header .main-nav{min-width:0}
+  .filters input,.filters select{min-width:0;max-width:100%}
+}
+@media(max-width:22em){
+  .product-grid{grid-template-columns:minmax(0,1fr)}
+  .departments{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .header .nav-actions{flex-wrap:wrap;justify-content:flex-end}
+  .header .brand{max-width:100%}
+  .auth-main,.quick-copy{padding:1rem}
+  .profile-stats{grid-template-columns:minmax(0,1fr)}
+}

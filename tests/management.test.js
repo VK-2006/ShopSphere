@@ -49,3 +49,9 @@ test('message sender and owner are assigned by the authenticated backend',async(
   const m=await r.json();assert.equal(m.sender,'customer');assert.equal(m.body,'Hello support');
   r=await request('/admin/messages/'+customerId,'POST',{body:'Hello customer',sender:'customer'},adminId);assert.equal(r.status,201);assert.equal((await r.json()).sender,'admin');
 });
+test('order transitions reject malformed, prototype and unknown status values before database access',async()=>{
+  for(const status of ['constructor','__proto__','placed',{},['shipped'],null]){
+    const r=await request('/admin/orders/'+customerId,'PATCH',{status},adminId);
+    assert.equal(r.status,400);assert.equal((await r.json()).message,'Invalid status');
+  }
+});

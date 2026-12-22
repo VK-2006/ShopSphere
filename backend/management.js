@@ -2,7 +2,7 @@ const router=require('express').Router();
 const {Types}=require('mongoose');
 const limiter=require('express-rate-limit');
 const {User,Session,Otp,Message,Product}=require('./models');
-const {protect,admin,fail}=require('./utils');
+const {protect,admin,fail,paginated}=require('./utils');
 const id=value=>{if(!Types.ObjectId.isValid(value))fail(400,'Invalid ID');return new Types.ObjectId(value)};
 const limit=limiter({windowMs:60*1000,limit:25,standardHeaders:true,legacyHeaders:false,message:{message:'Too many messages. Try again shortly.'}});
 const searchRegex=value=>value.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');
@@ -15,9 +15,9 @@ router.get('/admin/users',protect,admin,async(req,res)=>{
   const filter={role:'customer'};
   if(req.query.unread==='1')filter._id={$in:await Message.distinct('user',{sender:'customer',readAt:{$exists:false}})};
   if(q){const rx={$regex:searchRegex(q.trim().slice(0,100)),$options:'i'};filter.$or=[{name:rx},{email:rx}]}
-  const [users,total]=await Promise.all([User.find(filter).select('name email role suspended suspensionReason createdAt').sort({createdAt:-1,_id:-1}).skip((page-1)*20).limit(20).lean(),User.countDocuments(filter)]);
+  const {rows:users,...info}=await paginated(page,20,n=>User.find(filter).select('name email role suspended suspensionReason createdAt').sort({createdAt:-1,_id:-1}).skip((n-1)*20).limit(20).lean(),()=>User.countDocuments(filter));
   const unread=await Message.aggregate([{$match:{user:{$in:users.map(u=>u._id)},sender:'customer',readAt:{$exists:false}}},{$group:{_id:'$user',count:{$sum:1}}}]);const counts=new Map(unread.map(r=>[String(r._id),r.count]));
-  res.json({users:users.map(u=>({...safeUser(u),unread:counts.get(String(u._id))||0})),total,page,pages:Math.max(1,Math.ceil(total/20))});
+  res.json({users:users.map(u=>({...safeUser(u),unread:counts.get(String(u._id))||0})),...info});
 });
 router.patch('/admin/users/:id/suspension',protect,admin,async(req,res)=>{
   const {suspended,reason}=req.body||{};
@@ -30,10 +30,10 @@ router.patch('/admin/users/:id/suspension',protect,admin,async(req,res)=>{
 const publicMessage=m=>({_id:m._id,sender:m.sender,senderName:m.senderName,body:m.body,createdAt:m.createdAt,readAt:m.readAt});
 async function conversation(userId,reader,res,req){
   const page=pageNum(req),filter={user:userId};
-  const [messages,total]=await Promise.all([Message.find(filter).sort({createdAt:-1,_id:-1}).skip((page-1)*30).limit(30).lean(),Message.countDocuments(filter)]);
+  const {rows:messages,...info}=await paginated(page,30,n=>Message.find(filter).sort({createdAt:-1,_id:-1}).skip((n-1)*30).limit(30).lean(),()=>Message.countDocuments(filter));
   const opposite=reader==='admin'?'customer':'admin';
   await Message.updateMany({_id:{$in:messages.filter(m=>m.sender===opposite&&!m.readAt).map(m=>m._id)}},{$set:{readAt:new Date()}});
-  res.json({messages:messages.reverse().map(publicMessage),total,page,pages:Math.max(1,Math.ceil(total/30))});
+  res.json({messages:messages.reverse().map(publicMessage),...info});
 }
 async function send(userId,sender,req,res){
   const body=req.body?.body;
@@ -51,8 +51,8 @@ router.get('/admin/products',protect,admin,async(req,res)=>{
   if(q!==undefined&&typeof q!=='string')fail(400,'Invalid search');
   if(q){const rx={$regex:searchRegex(q.trim().slice(0,100)),$options:'i'};filter.$or=[{name:rx},{category:rx},{sku:rx}]}
   if(req.query.archived==='1')filter.active=false;else if(req.query.archived!=='all')filter.active=true;
-  const [products,total]=await Promise.all([Product.find(filter).sort({createdAt:-1,_id:-1}).skip((page-1)*12).limit(12).lean(),Product.countDocuments(filter)]);
-  res.json({products,total,page,pages:Math.max(1,Math.ceil(total/12))});
+  const {rows:products,...info}=await paginated(page,12,n=>Product.find(filter).sort({createdAt:-1,_id:-1}).skip((n-1)*12).limit(12).lean(),()=>Product.countDocuments(filter));
+  res.json({products,...info});
 });
 router.patch('/admin/products/:id/restore',protect,admin,async(req,res)=>{
   if(!await Product.findByIdAndUpdate(id(req.params.id),{$set:{active:true}}))fail(404,'Product not found');

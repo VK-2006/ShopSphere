@@ -32,3 +32,7 @@ test('search, authenticated or explicit fresh product reads remain uncached',asy
 test('auth endpoint stays private and no-store',async()=>{
   const r=await fetch(base+'/api/auth/config');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('vercel-cdn-cache-control'),null);
 });
+test('out-of-range catalog pagination returns a real page rather than a dead end',async()=>{
+  const response=await fetch(base+'/api/products?page=999');
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.page,27);assert.equal(data.pages,27);assert.equal(data.total,324);
+});

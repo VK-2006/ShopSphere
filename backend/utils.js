@@ -37,4 +37,11 @@ function admin(req, res, next) { if (req.user.role !== 'admin') fail(403, 'Admin
 function publicUser(user) { return { id: user._id, name: user.name, email: user.email, role: user.role, theme: user.theme, phone:user.phone||'', address:user.address||'', createdAt:user.createdAt, bagCount:(user.cart||[]).reduce((sum,item)=>sum+item.quantity,0), wishlistIds:(user.wishlist||[]).filter(Boolean).map(String) }; }
 function validEmail(email) { return typeof email === 'string' && email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()); }
 function validPassword(password) { return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72; }
-module.exports = { ensureActive, DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };
+// Start list/count in parallel on the usual path. If records were removed while
+// browsing, recover to the last existing page instead of showing a dead end.
+async function paginated(requested, size, read, count) {
+  const [initial,total] = await Promise.all([read(requested),count()]);
+  const pages=Math.max(1,Math.ceil(total/size)),page=Math.min(requested,pages);
+  return {rows:page===requested?initial:total?await read(page):[],total,page,pages};
+}
+module.exports = { paginated, ensureActive, DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, admin, publicUser, validEmail, validPassword };

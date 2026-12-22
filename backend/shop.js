@@ -3,7 +3,7 @@ const { Types } = require('mongoose');
 const { randomUUID } = require('node:crypto');
 const { Product, User, Order, Contact, Message } = require('./models');
 const { summaries, reviewRouter } = require('./reviews');
-const { protect, admin, fail, validEmail } = require('./utils');
+const { protect, admin, fail, validEmail, paginated } = require('./utils');
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 router.get('/products', async (req, res) => {
   const { search = '', category = '', sort = 'newest' } = req.query;
@@ -13,14 +13,14 @@ router.get('/products', async (req, res) => {
   if (category) filter.category = category;
   const page = Math.min(1000, Math.max(1, parseInt(req.query.page, 10) || 1));
   const order = sort === 'price-low' ? { pricePaise: 1, _id: 1 } : sort === 'price-high' ? { pricePaise: -1, _id: 1 } : { createdAt: -1, _id: -1 };
-  const [products, total] = await Promise.all([Product.find(filter).select('_id sku name description category pricePaise stock active imageKey variant edition').sort(order).skip((page-1)*12).limit(12).lean(), Product.countDocuments(filter)]);
+  const result=await paginated(page,12,n=>Product.find(filter).select('_id sku name description category pricePaise stock active imageKey variant edition').sort(order).skip((n-1)*12).limit(12).lean(),()=>Product.countDocuments(filter));
   // The catalog contains public products, never session or customer data.
   // Search and administrative fresh reads are intentionally not cached.
   if (!search && !req.query.fresh && !req.get('authorization')) {
     res.set('Cache-Control','public, max-age=5');
     res.set('Vercel-CDN-Cache-Control','public, s-maxage=30, stale-while-revalidate=30');
   }
-  res.json({ products: await summaries(products), page, pages: Math.max(1, Math.ceil(total/12)), total });
+  res.json({products:await summaries(result.rows),page:result.page,pages:result.pages,total:result.total});
 });
 router.get('/products/:id', async (req,res) => {
   const product = await Product.findOne({ _id: req.params.id, active: true });
@@ -28,8 +28,9 @@ router.get('/products/:id', async (req,res) => {
   res.json((await summaries([product.toObject()]))[0]);
 });
 function productFields(body={}) {
+  if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Invalid product details');
   const {name, description, category, pricePaise, stock} = body;
-  if (![name,description,category].every(v => typeof v === 'string' && v.trim()) || !Number.isSafeInteger(pricePaise) || pricePaise < 0 || pricePaise > 1000000000 || !Number.isSafeInteger(stock) || stock < 0) fail(400, 'Invalid product details');
+  if (![[name,120],[description,2000],[category,50]].every(([v,max]) => typeof v === 'string' && v.trim() && v.trim().length<=max) || !Number.isSafeInteger(pricePaise) || pricePaise < 0 || pricePaise > 1000000000 || !Number.isSafeInteger(stock) || stock < 0) fail(400, 'Invalid product details');
   const extras={};
   for(const [key,max] of [['variant',80],['edition',80]])if(body[key]!==undefined){
     if(typeof body[key]!=='string'||body[key].trim().length>max)fail(400,'Invalid '+key);extras[key]=body[key].trim();
@@ -59,8 +60,8 @@ router.use(require('./management'));
 router.use(protect);
 router.get('/admin/contact',admin,async(req,res)=>{
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
-  const [messages,total]=await Promise.all([Contact.find().sort({createdAt:-1,_id:-1}).skip((page-1)*20).limit(20).lean(),Contact.countDocuments()]);
-  res.json({messages,page,pages:Math.max(1,Math.ceil(total/20)),total});
+  const {rows:messages,...info}=await paginated(page,20,n=>Contact.find().sort({createdAt:-1,_id:-1}).skip((n-1)*20).limit(20).lean(),()=>Contact.countDocuments());
+  res.json({messages,...info});
 });
 router.patch('/admin/contact/:id',admin,async(req,res)=>{
   if(!['new','resolved'].includes(req.body?.status))fail(400,'Invalid support status');
@@ -142,9 +143,10 @@ router.post('/orders', async (req,res) => {
 });
 router.get('/admin/orders', admin, async (req,res) => res.json(await Order.find().sort({createdAt:-1})));
 router.patch('/admin/orders/:id', admin, async (req,res) => {
-  const previous={shipped:'placed',delivered:'shipped'}[req.body?.status];
-  if(!previous) fail(400,'Invalid status');
-  const order=await Order.findOneAndUpdate({_id:req.params.id,status:previous},{status:req.body?.status},{new:true});
+  const status=req.body?.status;
+  if(status!=='shipped'&&status!=='delivered')fail(400,'Invalid status');
+  const previous=status==='shipped'?'placed':'shipped';
+  const order=await Order.findOneAndUpdate({_id:req.params.id,status:previous},{status},{new:true});
   if(!order) fail(409,'Order not found or invalid transition'); res.json(order);
 });
 router.get('/admin/stats', admin, async (req,res) => {const [users,products,orders,suspended,unreadMessages]=await Promise.all([User.countDocuments(),Product.countDocuments({active:true}),Order.countDocuments(),User.countDocuments({suspended:true}),Message.countDocuments({sender:'customer',readAt:{$exists:false}})]);res.json({users,products,orders,suspended,unreadMessages})});
