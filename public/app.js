@@ -27,12 +27,24 @@ let progressTimer;
 async function request(url,options={},quiet=false){
   if(!quiet&&++requests===1)progressTimer=setTimeout(()=>$('request-progress').hidden=false,180);
   const method=options.method||'GET';
+  let timeout;
   try{
-    return await fetch(url,{...options,signal:options.signal||AbortSignal.timeout(method==='GET'?15000:25000)});
+    let signal=options.signal;
+    // Older Safari/WebViews provide AbortController but not AbortSignal.timeout.
+    if(!signal){
+      const duration=method==='GET'?15000:25000;
+      if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(duration);
+      else if(typeof AbortController!=='undefined'){
+        const controller=new AbortController();signal=controller.signal;
+        timeout=setTimeout(()=>controller.abort(),duration);
+      }
+    }
+    return await fetch(url,{...options,signal});
   }catch(e){
     if(e.name==='TimeoutError'||e.name==='AbortError')throw Error(method==='GET'?'Request timed out. Please try again.':'Request timed out. Check your account before retrying.');
     throw Error('Unable to connect. Check your connection and try again.');
   }finally{
+    clearTimeout(timeout);
     if(!quiet&&--requests===0){clearTimeout(progressTimer);$('request-progress').hidden=true}
   }
 }
@@ -51,7 +63,8 @@ function variantImage(p){
 }
 function artwork(p){const photo=variantImage(p);if(photo)return photo;const key=imageKeys.includes(p?.imageKey)?'tile-'+p.imageKey:images.get(String(p?.name).toLowerCase());const art=node('div',key?undefined:'◇','artwork '+(key||'generic'));art.setAttribute('role','img');art.setAttribute('aria-label',key?'Illustrative product image of '+p.name:'Product image unavailable');return art}
 function setCount(el,count,hide=false){const changed=el.textContent!==String(count);el.textContent=count;el.hidden=hide&&!count;if(changed){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}}
-function getGuestTheme(){try{return localStorage.getItem('shopsphere-theme')||'light'}catch{return 'light'}}
+let guestTheme;
+function getGuestTheme(){if(!guestTheme){try{guestTheme=localStorage.getItem('shopsphere-theme')==='dark'?'dark':'light'}catch{guestTheme='light'}}return guestTheme}
 function updateUI(){
   $('account').textContent=user?'My profile':'Sign in';$('account').title=user?'Signed in as '+user.name:'Sign in';
   $('admin-nav').hidden=user?.role!=='admin';
@@ -226,7 +239,7 @@ function catalogKey(pageNumber){
 async function loadCatalog(key){
   const cached=catalogCache.get(key);if(cached&&Date.now()-cached.time<CATALOG_TTL)return cached.data;
   if(catalogPending.has(key))return catalogPending.get(key);
-  const pending=request('/api/products?'+key,{credentials:'omit',signal:AbortSignal.timeout(15000)},true).then(async response=>{
+  const pending=request('/api/products?'+key,{credentials:'omit'},true).then(async response=>{
     if(!response.ok)throw Error('Unable to load products. Please try again.');
     const data=await response.json();
     if(catalogCache.size>=24)catalogCache.delete(catalogCache.keys().next().value);
@@ -271,12 +284,15 @@ function updateCategory(category){clearTimeout(searchTimer);$('filters').element
 async function resetFilters(){ clearTimeout(searchTimer);$('filters').reset();$('clear-search').hidden=true;updateCategory('');page=1;await catalog()}
 async function jumpToCollection(category){++viewRevision;show('catalog');if(category!==undefined){updateCategory(category);page=1;await catalog()}else if(!$('products').children.length)await catalog();$('collection').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
 async function wishlist(){const id=user?.id,items=(await api('/wishlist')).filter(Boolean);if(!user||user.id!==id)return;savedIds=new Set(items.map(p=>String(p._id)));updateUI();$('saved').replaceChildren(...items.map(productCard));if(!items.length)$('saved').append(empty('Nothing saved yet','Tap the heart on a product to keep it here.'))}
+// A stock decrease can make several intermediate quantities invalid. Jump
+// directly to a valid quantity rather than repeatedly rejecting the minus button.
+function cartDecreaseQuantity(quantity,stock){return Math.max(0,Math.min(quantity-1,stock,99))}
 async function cart(){
   const id=user?.id,items=await api('/cart');if(!user||user.id!==id)return;if(!$('checkout').elements.address.value&&user?.address)$('checkout').elements.address.value=user.address;let total=0;bagCount=items.reduce((n,i)=>n+i.quantity,0);updateUI();
   const rows=items.map(i=>{
     const p=i.product,row=node('article',undefined,'line cart-line'),details=node('div',undefined,'line-details'),end=node('div',undefined,'line-end');
-    const unavailable=!p?.active||i.quantity>p.stock;if(!unavailable)total+=p.pricePaise*i.quantity;details.append(node('span',p?.category||'Unavailable','tag'),node('strong',p?.name||'Unavailable product'),node('span',!unavailable?money(p.pricePaise)+' each':'Unavailable or insufficient stock — adjust quantity or remove','muted'));
-    if(p){const update=async q=>{row.querySelectorAll('button').forEach(b=>b.disabled=true);try{await api('/cart/'+p._id,{method:'PUT',body:{quantity:q}});await cart()}finally{if(row.isConnected){row.querySelectorAll('button').forEach(b=>b.disabled=false);plus.disabled=!p.active||i.quantity>=Math.min(99,p.stock)}}};const qty=node('div',undefined,'qty'),minus=button('−',()=>update(i.quantity-1),''),plus=button('+',()=>update(i.quantity+1),'');plus.disabled=!p.active||i.quantity>=Math.min(99,p.stock);minus.setAttribute('aria-label','Decrease quantity');plus.setAttribute('aria-label','Increase quantity');qty.append(minus,node('span',String(i.quantity)),plus);details.append(qty);end.append(node('strong',unavailable?'—':money(p.pricePaise*i.quantity)),button('Remove',()=>update(0),'text-button'))}
+    const canAdjust=Boolean(p?.active&&p.stock>0);const unavailable=!canAdjust||i.quantity>p.stock;if(!unavailable)total+=p.pricePaise*i.quantity;details.append(node('span',p?.category||'Unavailable','tag'),node('strong',p?.name||'Unavailable product'),node('span',!unavailable?money(p.pricePaise)+' each':canAdjust?'Insufficient stock — adjust quantity or remove':'Unavailable — remove from bag','muted'));
+    if(p){const update=async q=>{row.querySelectorAll('button').forEach(b=>b.disabled=true);try{await api('/cart/'+p._id,{method:'PUT',body:{quantity:q}});await cart()}finally{if(row.isConnected){row.querySelectorAll('button').forEach(b=>b.disabled=false);minus.disabled=!canAdjust;plus.disabled=!canAdjust||i.quantity>=Math.min(99,p.stock)}}};const qty=node('div',undefined,'qty'),minus=button('−',()=>update(cartDecreaseQuantity(i.quantity,p.stock)),''),plus=button('+',()=>update(i.quantity+1),'');minus.disabled=!canAdjust;plus.disabled=!canAdjust||i.quantity>=Math.min(99,p.stock);minus.setAttribute('aria-label','Decrease quantity');plus.setAttribute('aria-label','Increase quantity');qty.append(minus,node('span',String(i.quantity)),plus);details.append(qty);end.append(node('strong',unavailable?'—':money(p.pricePaise*i.quantity)),button('Remove',()=>update(0),'text-button'))}
     row.append(artwork(p),details,end);return row
   });
   $('cart-items').replaceChildren(...rows);if(!rows.length)$('cart-items').append(empty('Your bag is empty','Discover everyday essentials in the collection.'));$('cart-total').textContent=money(total);$('checkout').hidden=!items.length;const blocked=items.some(i=>!i.product?.active||i.product.stock<i.quantity);$('checkout').dataset.blocked=String(blocked);$('checkout').querySelector('button').disabled=blocked;inlineStatus('checkout-status',blocked?'Adjust or remove unavailable items before checkout.':'',blocked)
@@ -337,7 +353,7 @@ form('password-form',async(data,f)=>{
   try{await api('/auth/password',{method:'PATCH',body:{currentPassword:data.currentPassword,newPassword:data.newPassword}});f.reset();clearAccount();wantedView='profile';switchAuth('login');show('auth');notify('Password updated. Sign in with your new password.');}
   catch(e){inlineStatus('password-status',e.message,true)}
 });
-async function setTheme(theme){if(!user){try{localStorage.setItem('shopsphere-theme',theme)}catch{document.body.classList.toggle('dark',theme==='dark');return}}else user=await api('/auth/theme',{method:'PATCH',body:{theme}});updateUI()}
+async function setTheme(theme){if(!user){guestTheme=theme;try{localStorage.setItem('shopsphere-theme',theme)}catch{}}else user=await api('/auth/theme',{method:'PATCH',body:{theme}});updateUI()}
 $('profile-light').onclick=()=>run(()=>setTheme('light'));$('profile-dark').onclick=()=>run(()=>setTheme('dark'));
 $('contact-form').elements.message.addEventListener('input',e=>{$('contact-length').textContent=e.target.value.length+' / 2000 characters'});
 form('contact-form',async(data,f)=>{
