@@ -44,7 +44,7 @@ test('all literal frontend DOM IDs refer to real unique HTML elements',()=>{
 
 test('all local HTML and CSS image, video, style and script references exist',()=>{
   const path=require('node:path');
-  for(const file of ['index.html','style.css','premium.css']){
+  for(const file of ['index.html','style.css','premium.css','mobile.css']){
     const src=fs.readFileSync('public/'+file,'utf8');
     const refs=[...src.matchAll(/url\(\s*["']?([^"')]+)|(?:src|href|poster)="([^"]+)"/g)].map(m=>m[1]||m[2]);
     for(const ref of refs){if(/^(?:#|https?:|data:)/.test(ref)||ref==='/')continue;assert.ok(fs.existsSync(path.join('public',ref.split('?')[0])),file+' missing '+ref)}

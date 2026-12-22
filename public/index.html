@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#151512">
 <title>ShopSphere | The art of everyday living</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/premium.css">
+<link rel="stylesheet" href="/mobile.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -19,7 +20,7 @@
 <div class="topbar">SHOPSPHERE <span>·</span> THE ART OF EVERYDAY LIVING</div><header class="header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="ShopSphere home"><span class="brand-mark" aria-hidden="true">S</span><span>Shop<span class="brand-accent">Sphere</span></span></a>
-    <nav class="main-nav" aria-label="Main navigation">
+    <nav class="main-nav" id="main-navigation" aria-label="Main navigation">
       <button class="nav-link active" data-view="catalog">Shop</button>
       <button class="nav-link" id="collection-nav">Collections</button>
       <button class="nav-link" data-view="orders">Orders</button>
@@ -32,9 +33,16 @@
       <button class="icon-button count-button" data-view="wishlist" aria-label="Wishlist" title="Wishlist"><span aria-hidden="true">♡</span><span id="wish-count" class="count" hidden>0</span></button>
       <button class="cart-nav count-button" data-view="cart" aria-label="Shopping bag"><span>Bag</span><span id="cart-count" class="count" aria-label="Cart items">0</span></button>
       <button class="account-button" id="account">Sign in</button>
+      <button id="mobile-menu-toggle" class="mobile-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="main-navigation"><span class="menu-lines" aria-hidden="true"></span></button>
     </div>
   </div>
 </header>
+<nav class="mobile-nav" aria-label="Mobile shopping navigation">
+  <button type="button" data-view="catalog" aria-current="page"><span class="mobile-icon mobile-home" aria-hidden="true"></span><span>Shop</span></button>
+  <button type="button" data-view="wishlist"><span class="mobile-icon mobile-heart" aria-hidden="true">♡<span id="mobile-wish-count" class="mobile-count" hidden>0</span></span><span>Wishlist</span></button>
+  <button type="button" data-view="cart"><span class="mobile-icon mobile-bag" aria-hidden="true"><span id="mobile-cart-count" class="mobile-count" hidden>0</span></span><span>Bag</span></button>
+  <button type="button" data-view="profile"><span class="mobile-icon mobile-person" aria-hidden="true"></span><span id="mobile-account-label">Account</span></button>
+</nav>
 <main id="main">
   <div id="notice" class="toast" role="status" aria-live="polite" hidden><span class="toast-mark" aria-hidden="true">✓</span><span id="notice-message"></span><button id="dismiss-toast" class="plain-icon" aria-label="Dismiss notification">×</button></div>
   <section id="catalog" class="page">

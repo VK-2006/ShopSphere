@@ -58,6 +58,10 @@ function updateUI(){
   const dark=(user?.theme||getGuestTheme())==='dark';
   document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'☀':'☾';$('theme').setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
   setCount($('cart-count'),bagCount);setCount($('wish-count'),savedIds.size,true);
+  setCount($('mobile-cart-count'),bagCount,true);setCount($('mobile-wish-count'),savedIds.size,true);
+  $('mobile-account-label').textContent=user?'Profile':'Account';
+  $('mobile-cart-count').parentElement.parentElement.setAttribute('aria-label','Shopping bag, '+bagCount+' items');
+  $('mobile-wish-count').parentElement.parentElement.setAttribute('aria-label','Wishlist, '+savedIds.size+' saved items');
   $('profile-bag').textContent='('+bagCount+')';$('profile-wishes').textContent='('+savedIds.size+')';
   $('profile-bag-stat').textContent=bagCount;$('profile-wish-stat').textContent=savedIds.size;
   $('profile-theme-stat').textContent=dark?'Dark':'Light';
@@ -98,12 +102,20 @@ async function api(path,{method='GET',body}={},retry=true){
 }
 const publicViews=new Set(['catalog','about','contact','auth']);
 const availableViews=new Set([...publicViews,'profile','wishlist','cart','orders','admin']);
+function setMobileMenu(open,restoreFocus=false){
+  const toggle=$('mobile-menu-toggle');
+  toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Close menu':'Open menu');
+  document.querySelector('.header').classList.toggle('mobile-menu-open',open);
+  if(restoreFocus)toggle.focus();
+}
 function show(id){
   if(!availableViews.has(id))id='catalog';
   if(location.hash!=='#'+id)history.pushState(null,'','#'+id);
   document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll('.main-nav [data-view]').forEach(b=>{const active=b.dataset.view===id;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   $('account').classList.toggle('account-active',id==='profile');
+  setMobileMenu(false);
+  document.querySelectorAll('.mobile-nav [data-view]').forEach(b=>{const active=b.dataset.view===(id==='auth'?'profile':id);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   window.scrollTo({top:0,behavior:'instant'});
 }
 function requireAccount(view='catalog'){if(user)return true;wantedView=view;switchAuth('login');if($('quick-view').open)$('quick-view').close();show('auth');notify('Sign in to continue');return false}
@@ -281,6 +293,13 @@ async function dashboard(){
   $('admin-products').replaceChildren(...data.products.map(p=>{const row=node('div',undefined,'line admin-line');row.append(node('strong',p.name),node('span',money(p.pricePaise)),button('Edit',()=>{const f=$('product-form');for(const key of ['name','description','category','stock','variant','edition','imageKey'])f.elements[key].value=p[key]??'';f.elements.id.value=p._id;f.elements.price.value=p.pricePaise/100;f.scrollIntoView({behavior:'smooth'})}),button(p.active?'Delete':'Restore',async()=>{if(p.active&&!window.confirm('Remove '+p.name+' from the public catalog? Its order history will be preserved.'))return;await api(p.active?'/products/'+p._id:'/admin/products/'+p._id+'/restore',{method:p.active?'DELETE':'PATCH'});catalogCache.clear();await dashboard()},'text-button'));return row}))
 }
 function form(id,fn){$(id).addEventListener('submit',e=>{e.preventDefault();const f=e.currentTarget;if(f.dataset.pending==='true')return;const submit=f.querySelector('button[type="submit"],button:not([type])'),isAuth=['login','register','otp-form'].includes(id);run(async()=>{f.dataset.pending='true';f.setAttribute('aria-busy','true');const original=submit?.textContent;if(submit){submit.disabled=true;if(id!=='filters')submit.textContent='Please wait…'}if(isAuth)$('auth-error').hidden=true;try{await fn(Object.fromEntries(new FormData(f)),f)}catch(e){if(isAuth){$('auth-error').textContent=e.message;$('auth-error').hidden=false}else throw e}finally{delete f.dataset.pending;f.removeAttribute('aria-busy');if(submit){submit.disabled=id==='checkout'&&f.dataset.blocked==='true';submit.textContent=original}}})})}
+$('mobile-menu-toggle').addEventListener('click',()=>{
+  const open=$('mobile-menu-toggle').getAttribute('aria-expanded')!=='true';setMobileMenu(open);
+  if(open)$('main-navigation').querySelector('button:not([hidden])')?.focus();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('mobile-menu-toggle').getAttribute('aria-expanded')==='true'){e.preventDefault();setMobileMenu(false,true)}});
+document.addEventListener('click',e=>{if(!$('mobile-menu-toggle').closest('.header').contains(e.target)&&$('mobile-menu-toggle').getAttribute('aria-expanded')==='true')setMobileMenu(false)});
+const mobileBreakpoint=matchMedia('(max-width:48.75em)');mobileBreakpoint.addEventListener?.('change',()=>setMobileMenu(false));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>run(()=>view(b.dataset.view))));
 document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>run(async()=>{updateCategory(b.dataset.category);page=1;await catalog()})));
 function clearAccount(){
