@@ -420,9 +420,14 @@ async function loadReviews(p,root,sort='latest',page=1){
     if(data.demoReviews?.length){
       const samples=node('details',undefined,'demo-review-section');samples.open=!data.summary.count;
       const title=node('summary','Example reviews · '+data.demoReviewSummary.average.toFixed(1)+' / 5 (demo)');
-      samples.append(title,node('p','Illustrative reviews for this demo storefront. Not written by customers or included in customer ratings.','muted'));
+      samples.append(title,node('p','Fictional member names and illustrative feedback for this demo storefront. These are not real customer experiences or part of customer ratings.','muted'));
       const list=node('div',undefined,'demo-review-grid');
-      for(const r of data.demoReviews){const card=node('article',undefined,'review-card'),top=node('div',undefined,'review-card-top');top.append(node('strong',r.author),node('span','★'.repeat(r.rating)+'☆'.repeat(5-r.rating),'rating-stars'));card.append(top,node('p',r.comment),node('small','Sample only · Not a customer experience','verified-label'));list.append(card)}
+      for(const r of data.demoReviews){
+        const card=node('article',undefined,'review-card demo-member-review'),top=node('div',undefined,'review-card-top'),identity=node('div',undefined,'review-member'),avatar=node('span',r.author.split(/\s+/).map(part=>part[0]).slice(0,2).join(''),'review-avatar'),details=node('div');
+        avatar.setAttribute('aria-hidden','true');details.append(node('strong',r.author),node('p','Fictional demo member','verified-label'));identity.append(avatar,details);
+        const stars=node('span','★'.repeat(r.rating)+'☆'.repeat(5-r.rating),'rating-stars');stars.setAttribute('aria-label',r.rating+' out of five sample stars');
+        top.append(identity,stars);card.append(top,node('h3',r.title,'review-title'),node('p',r.comment,'review-copy'));list.append(card);
+      }
       samples.append(list);root.append(samples);
     }
     const formRoot=node('div',undefined,'review-form-wrap');overview.after(formRoot);

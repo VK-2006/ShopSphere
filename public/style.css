@@ -219,3 +219,12 @@ main>section.page:not([hidden]){animation:premium-page .55s cubic-bezier(.2,.8,.
 .demo-review-section>p{margin-block:0.75em;font-size:0.875em}
 .demo-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:0.75em}
 .demo-review-grid .review-card{border-style:dashed}
+
+/* Detailed demo member reviews: readable text and responsive full-width cards. */
+.demo-review-grid{grid-template-columns:minmax(0,1fr)}
+.demo-member-review{padding:1.125em;gap:0.75em}
+.review-member{display:flex;align-items:center;gap:0.75em;min-width:0}
+.review-avatar{width:2.75em;height:2.75em;border-radius:50%;background:var(--soft);border:0.0625em solid var(--border);color:var(--accent);display:grid;place-items:center;flex-shrink:0;font-weight:700;letter-spacing:0.025em}
+.review-title{font-size:1.0625em;line-height:1.4;margin:0}
+.review-copy{line-height:1.75;font-size:0.9375em;max-width:75ch}
+@media(max-width:30em){.demo-member-review{padding:0.875em}.review-copy{font-size:0.875em}.review-avatar{width:2.5em;height:2.5em}}

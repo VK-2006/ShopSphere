@@ -8,7 +8,7 @@ process.env.JWT_SECRET='test-only-reviews-secret-0123456789';
 const [a,b,product,session,reviewId]=Array.from({length:5},()=>new Types.ObjectId());
 const ids=[a,b];let server,base,suspended=false,delivered=false;
 const records=new Map();
-const models=[[User,['findById']],[Session,['findOne']],[Product,['exists']],[Review,['create','findOne','findOneAndUpdate','findOneAndDelete','find','aggregate']],[Order,['exists']]];
+const models=[[User,['findById']],[Session,['findOne']],[Product,['exists','findOne']],[Review,['create','findOne','findOneAndUpdate','findOneAndDelete','find','aggregate']],[Order,['exists']]];
 const originals=models.map(([m,keys])=>[m,Object.fromEntries(keys.map(k=>[k,m[k]]))]);
 const user=id=>({_id:id,id:String(id),name:'Reviewer '+(String(id)===String(a)?'A':'B'),role:'customer',suspended});
 const token=id=>accessToken(user(id),{_id:session});
@@ -16,7 +16,7 @@ const same=(x,y)=>String(x)===String(y);
 const lookup=f=>[...records.values()].find(r=>(!f._id||same(r._id,f._id))&&(!f.product||same(r.product,f.product))&&(!f.user||same(r.user,f.user))&&(!f.hidden||!r.hidden));
 before(async()=>{
   User.findById=async id=>user(id);Session.findOne=async()=>({_id:session});
-  Product.exists=async f=>same(f._id,product);Order.exists=async()=>delivered?{_id:session}:null;
+  Product.exists=async f=>same(f._id,product);Product.findOne=f=>({select:()=>({lean:async()=>same(f._id,product)?{_id:product,name:'Example earbuds',category:'Electronics',imageKey:'earbuds'}:null})});Order.exists=async()=>delivered?{_id:session}:null;
   Review.findOne=f=>({lean:async()=>lookup(f)||null});
   Review.create=async r=>{if(lookup(r))throw Object.assign(Error('duplicate'),{code:11000});const row={...r,_id:records.size?new Types.ObjectId():reviewId,createdAt:new Date(),hidden:false};records.set(String(row._id),row);return row};
   Review.findOneAndUpdate=async(f,u)=>{const r=lookup(f);if(!r)return null;Object.assign(r,u.$set);return r};

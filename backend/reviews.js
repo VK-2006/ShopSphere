@@ -11,26 +11,13 @@ function summarize(groups){
   for(const row of groups){if(row._id<1||row._id>5)continue;result.distribution[row._id-1]=row.count;result.count+=row.count;total+=row._id*row.count}
   result.average=result.count?Math.round(total/result.count*10)/10:0;return result;
 }
-// Synthetic examples are generated at read time, never stored as customer reviews.
-const sampleTemplates=[
-  {rating:5,comment:'I like the look of this option and would consider it for everyday use.'},
-  {rating:4,comment:'The listing is easy to understand; more details about the materials would be useful.'},
-  {rating:5,comment:'This design stands out to me. I would add it to my shortlist.'},
-  {rating:3,comment:'I would compare the available options before deciding which one suits me.'},
-  {rating:4,comment:'The product presentation is inviting. I would like to see more close-up photos.'},
-  {rating:5,comment:'The style fits what I am looking for in this demo collection.'}
-];
-function sampleReviews(productId){
-  const key=String(productId||'');let seed=0;
-  for(const c of key)seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
-  return [0,1,2].map((_,i)=>({...sampleTemplates[(seed+i*2+Math.floor(i/2))%sampleTemplates.length],author:'Example review '+(i+1),isDemo:true,verifiedPurchase:false}));
-}
-function sampleSummary(productId){
+const {sampleReviews,sampleRatings}=require('./demo-reviews');
+function sampleSummary(product){
   const distribution=[0,0,0,0,0];
-  for(const r of sampleReviews(productId))distribution[r.rating-1]++;
+  for(const rating of sampleRatings(product))distribution[rating-1]++;
   return summarize(distribution.map((count,i)=>({_id:i+1,count})));
 }
-const withSummary=(p,reviewSummary)=>({...p,reviewSummary,demoReviewSummary:sampleSummary(p._id)});
+const withSummary=(p,reviewSummary)=>({...p,reviewSummary,demoReviewSummary:sampleSummary(p)});
 async function summaries(products){
   const ids=products.map(p=>p._id).filter(Boolean);
   if(!ids.length)return products.map(p=>withSummary(p,emptySummary()));
@@ -44,7 +31,9 @@ const serialize=r=>({_id:r._id,author:r.author,rating:r.rating,comment:r.comment
 function fields(body){const {rating,comment}=body||{};if(!Number.isInteger(rating)||rating<1||rating>5||typeof comment!=='string'||comment.trim().length<10||comment.trim().length>1500)fail(400,'Choose 1–5 stars and write 10–1500 characters.');return {rating,comment:comment.trim()}}
 const sorts={latest:{createdAt:-1,_id:-1},highest:{rating:-1,createdAt:-1,_id:-1},lowest:{rating:1,createdAt:-1,_id:-1}};
 reviewRouter.get('/products/:id/reviews',async(req,res)=>{
-  const product=await existingProduct(req.params.id);
+  const product=id(req.params.id);
+  const listing=await Product.findOne({_id:product,active:true}).select('_id name sku category imageKey').lean();
+  if(!listing)fail(404,'Product not found');
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
   const filter={product,...visible};
   const order=typeof req.query.sort==='string'&&Object.hasOwn(sorts,req.query.sort)?sorts[req.query.sort]:sorts.latest;
@@ -52,7 +41,7 @@ reviewRouter.get('/products/:id/reviews',async(req,res)=>{
   const [initial,groups]=await Promise.all([read(page),Review.aggregate([{$match:filter},{$group:{_id:'$rating',count:{$sum:1}}}])]);
   const summary=summarize(groups),pages=Math.max(1,Math.ceil(summary.count/10)),actualPage=Math.min(page,pages);
   const rows=actualPage===page?initial:summary.count?await read(actualPage):[];
-  res.json({reviews:rows.map(serialize),summary,demoReviews:sampleReviews(product),demoReviewSummary:sampleSummary(product),page:actualPage,pages});
+  res.json({reviews:rows.map(serialize),summary,demoReviews:sampleReviews(listing),demoReviewSummary:sampleSummary(listing),page:actualPage,pages});
 });
 reviewRouter.get('/products/:id/my-review',protect,async(req,res)=>{
   const product=await existingProduct(req.params.id);
