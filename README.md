@@ -162,3 +162,25 @@ configuration is present; this alone does not confirm inbox delivery. Test
 registration using a real authorized recipient. Unconfigured or rejected
 delivery fails closed. The code remains hashed, expires after five minutes,
 and is consumed atomically.
+
+### Brevo SMTP (recommended for Vercel Hobby)
+
+Use a dedicated Brevo SMTP key rather than the HTTP API key. This uses TLS on
+`smtp-relay.brevo.com:465`, and preserves the existing API IP restriction.
+Brevo's SMTP IP restriction is separate; if enabled, dynamic Vercel egress
+addresses will still need authorization. Keep the key in server-only production
+environment variables, never in public JavaScript, Git, or logs.
+
+```dotenv
+OTP_PROVIDER=brevo-smtp
+BREVO_SMTP_USER=<SMTP login shown by Brevo>
+BREVO_SMTP_KEY=<dedicated SMTP key>
+BREVO_SENDER_EMAIL=<existing verified sender>
+OTP_REQUIRED=true
+```
+
+Redeploy after setting variables. `/api/auth/config` should then report
+`otpDelivery: "brevo-smtp"` and `emailOtp: true`. Test a real verification
+request; an accepted SMTP message does not guarantee inbox delivery. Existing
+`BREVO_API_KEY` can be retained for rollback to `OTP_PROVIDER=brevo` without
+changing account-wide API IP settings.
