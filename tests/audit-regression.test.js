@@ -41,3 +41,12 @@ test('all literal frontend DOM IDs refer to real unique HTML elements',()=>{
   const html=fs.readFileSync('public/index.html','utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);const set=new Set(ids);assert.equal(ids.length,set.size);
   for(const m of source.matchAll(/\$\('([^']+)'\)/g))assert.ok(set.has(m[1]),'Missing '+m[1]);
 });
+
+test('all local HTML and CSS image, video, style and script references exist',()=>{
+  const path=require('node:path');
+  for(const file of ['index.html','style.css','premium.css']){
+    const src=fs.readFileSync('public/'+file,'utf8');
+    const refs=[...src.matchAll(/url\(\s*["']?([^"')]+)|(?:src|href|poster)="([^"]+)"/g)].map(m=>m[1]||m[2]);
+    for(const ref of refs){if(/^(?:#|https?:|data:)/.test(ref)||ref==='/')continue;assert.ok(fs.existsSync(path.join('public',ref.split('?')[0])),file+' missing '+ref)}
+  }
+});

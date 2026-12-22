@@ -205,7 +205,7 @@ function quickView(p){
   function updateSave(){const saved=savedIds.has(String(p._id));save.textContent=saved?'♥  Saved to wishlist':'♡  Save to wishlist';save.setAttribute('aria-pressed',String(saved));save.classList.toggle('is-saved',saved)}
   updateSave();actions.append(add,save);purchase.append(actions,status);copy.append(purchase);
   copy.append(node('p','Cash on delivery · Demo store','quick-note'));
-  grid.append(media,copy);const reviews=node('section',undefined,'review-section');$('quick-content').replaceChildren(grid,reviews);loadReviews(p,reviews);
+  grid.append(media,copy);const reviews=node('section',undefined,'review-section');$('quick-content').replaceChildren(grid,reviews);if(p.active)loadReviews(p,reviews);else reviews.append(node('h2','Product archived'),node('p','This product is no longer in the public catalog. You can remove it from your wishlist.','muted'));
   if(!dialog.open)dialog.showModal();dialog.scrollTop=0;$('close-quick').focus();
 }
 function catalogKey(pageNumber){
@@ -366,7 +366,15 @@ searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);$('clear-sea
 $('clear-search').onclick=()=>{clearTimeout(searchTimer);searchInput.value='';$('clear-search').hidden=true;searchInput.focus();run(async()=>{page=1;await catalog()})};
 form('filters',async()=>{clearTimeout(searchTimer);page=1;await catalog()});$('filters').elements.sort.addEventListener('change',()=>run(async()=>{clearTimeout(searchTimer);page=1;await catalog()}));
 $('previous').onclick=()=>run(async()=>{if(page>1)page--;await catalog()});$('next').onclick=()=>run(async()=>{if(page<pages)page++;await catalog()});
-form('checkout',async(data,f)=>{const epoch=accountEpoch;try{await api('/orders',{method:'POST',body:data});catalogCache.clear();f.reset();bagCount=0;updateUI();await view('orders');notify('Demo order placed')}catch(e){if(user&&epoch===accountEpoch){await cart().catch(()=>{});inlineStatus('checkout-status',e.message,true)}}});
+form('checkout',async(data,f)=>{
+  const epoch=accountEpoch;
+  try{await api('/orders',{method:'POST',body:data})}
+  catch(e){if(user&&epoch===accountEpoch){await cart().catch(()=>{});inlineStatus('checkout-status',e.message,true)}return}
+  if(!user||epoch!==accountEpoch)return;
+  catalogCache.clear();f.reset();bagCount=0;updateUI();
+  try{await view('orders');notify('Demo order placed')}
+  catch{notify('Your demo order was placed, but order history could not load. Reopen Orders to view it.',true)}
+});
 form('admin-search',async(data)=>{adminSearch=data.search;adminArchive=data.archived;adminPage=1;await dashboard()});$('admin-prev').onclick=()=>run(async()=>{adminPage=Math.max(1,adminPage-1);await dashboard()});$('admin-next').onclick=()=>run(async()=>{adminPage++;await dashboard()});
 form('product-form',async(data,f)=>{const id=data.id;await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:{name:data.name,description:data.description,category:data.category,pricePaise:Math.round(Number(data.price)*100),stock:Number(data.stock),variant:data.variant,edition:data.edition,imageKey:data.imageKey}});catalogCache.clear();f.reset();await dashboard();notify('Product saved')});
 $('back-top').onclick=()=>window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});

@@ -1,13 +1,13 @@
 const {test,before,after}=require('node:test');
 const assert=require('node:assert/strict');
 const bcrypt=require('bcryptjs');
-const {User,Session,Contact}=require('../backend/models');
+const {User,Session,Contact,Otp}=require('../backend/models');
 const {accessToken,publicUser}=require('../backend/utils');
 const app=require('../backend/server');
 process.env.JWT_SECRET='local-test-not-a-production-secret-123456789';
-let server,base,currentRole='customer',profileChange,contactEntry,revoked,passwordFilter;
+let server,base,currentRole='customer',profileChange,contactEntry,revoked,passwordFilter,otpRevoked;
 const account={_id:'507f1f77bcf86cd799439011',id:'507f1f77bcf86cd799439011',name:'Test User',email:'test@example.com',theme:'light',createdAt:new Date(),phone:'',address:''};
-const originals={User:{findById:User.findById,findByIdAndUpdate:User.findByIdAndUpdate,updateOne:User.updateOne},Session:{findOne:Session.findOne,deleteMany:Session.deleteMany},Contact:{create:Contact.create,find:Contact.find,countDocuments:Contact.countDocuments,findByIdAndUpdate:Contact.findByIdAndUpdate}};
+const originals={Otp:{updateMany:Otp.updateMany},User:{findById:User.findById,findByIdAndUpdate:User.findByIdAndUpdate,updateOne:User.updateOne},Session:{findOne:Session.findOne,deleteMany:Session.deleteMany},Contact:{create:Contact.create,find:Contact.find,countDocuments:Contact.countDocuments,findByIdAndUpdate:Contact.findByIdAndUpdate}};
 const session={_id:'507f1f77bcf86cd799439012'};
 let token;
 before(async()=>{
@@ -15,6 +15,7 @@ before(async()=>{
   token=accessToken(account,session);
   Session.findOne=async()=>session;
   Session.deleteMany=async(filter)=>{revoked=filter;return{deletedCount:2}};
+  Otp.updateMany=async(filter,update)=>{otpRevoked={filter,update};return{modifiedCount:1}};
   User.findById=()=>{const user={...account,role:currentRole};const q=Promise.resolve(user);q.select=()=>q;return q};
   User.findByIdAndUpdate=async(id,change)=>{assert.equal(id,account.id);profileChange=change.$set;return {...account,...profileChange,role:currentRole}};
   User.updateOne=async(filter,update)=>{passwordFilter=filter;assert.ok(await bcrypt.compare('new-password-test',update.$set.password));return{modifiedCount:1}};
@@ -24,7 +25,7 @@ before(async()=>{
   Contact.findByIdAndUpdate=async(_id,change)=>change.$set;
   await new Promise(resolve=>{server=app.listen(0,'127.0.0.1',resolve)});base='http://127.0.0.1:'+server.address().port;
 });
-after(async()=>{for(const [model,methods] of [[User,originals.User],[Session,originals.Session],[Contact,originals.Contact]])Object.assign(model,methods);await new Promise(resolve=>server.close(resolve))});
+after(async()=>{for(const [model,methods] of [[Otp,originals.Otp],[User,originals.User],[Session,originals.Session],[Contact,originals.Contact]])Object.assign(model,methods);await new Promise(resolve=>server.close(resolve))});
 async function request(path,method='GET',body,authenticated=false){return fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json',...(authenticated?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})})}
 test('profile and contact sections are present on the storefront',async()=>{const r=await fetch(base);const html=await r.text();for(const id of ['profile','about','contact','profile-form','password-form','contact-form','support-list'])assert.match(html,new RegExp('id="'+id+'"'));});
 test('profile and password updates require authentication',async()=>{for(const p of ['/auth/profile','/auth/password'])assert.equal((await request(p,'PATCH',{})).status,401)});
@@ -37,7 +38,7 @@ test('profile updates allow only personal details, not email, role or password',
 test('password change verifies current password, hashes replacement and revokes sessions',async()=>{
   let r=await request('/auth/password','PATCH',{currentPassword:'wrong-password',newPassword:'new-password-test'},true);assert.equal(r.status,400);
   r=await request('/auth/password','PATCH',{currentPassword:'old-password-test',newPassword:'new-password-test'},true);
-  assert.equal(r.status,200);assert.equal(passwordFilter.password,account.password);assert.deepEqual(revoked,{user:account.id});assert.match(r.headers.get('set-cookie'),/refresh=/);
+  assert.equal(r.status,200);assert.equal(passwordFilter.password,account.password);assert.deepEqual(revoked,{user:account.id});assert.deepEqual(otpRevoked,{filter:{user:account.id,purpose:'login'},update:{$set:{consumed:true}}});assert.match(r.headers.get('set-cookie'),/refresh=/);
 });
 test('guest can submit a valid contact message and receives a reference only',async()=>{
   const r=await request('/contact','POST',{name:' Test Sender ',email:'SENDER@example.com',topic:'Feedback',message:' Test support message. ',status:'resolved'});

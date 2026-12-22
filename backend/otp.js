@@ -151,16 +151,16 @@ async function issue(data,previousChallenge){
 async function resend(challenge){
   if(!configured())fail(503,'Email verification is not configured');
   if(typeof challenge!=='string'||!/^([a-f0-9]{64})$/.test(challenge))fail(400,'Invalid verification request');
-  const record=await Otp.findOne({challenge,consumed:false,expiresAt:{$gt:new Date()}}).select('+passwordHash');
+  const record=await Otp.findOne({challenge,consumed:false,expiresAt:{$gt:new Date()}}).select('+passwordHash +loginProof');
   if(!record)fail(400,'Verification expired. Enter your account details again.');
-  return issue({email:record.email,purpose:record.purpose,user:record.user,name:record.name,passwordHash:record.passwordHash},challenge);
+  return issue({email:record.email,purpose:record.purpose,user:record.user,name:record.name,passwordHash:record.passwordHash,loginProof:record.loginProof},challenge);
 }
 async function verify(challenge,code){
   if(!configured())fail(503,'Email verification is not configured');
   if(typeof challenge!=='string'||!/^([a-f0-9]{64})$/.test(challenge)||!validCode(code))fail(400,'Enter a valid six-digit code');
   const filter={challenge,consumed:false,expiresAt:{$gt:new Date()},attempts:{$lt:MAX_ATTEMPTS}};
   // Consume only a matching code, atomically. Concurrent replays cannot succeed.
-  const verified=await Otp.findOneAndUpdate({...filter,digest:digest(challenge,code)},{$set:{consumed:true}},{new:true}).select('+passwordHash');
+  const verified=await Otp.findOneAndUpdate({...filter,digest:digest(challenge,code)},{$set:{consumed:true}},{new:true}).select('+passwordHash +loginProof');
   if(verified)return verified;
   await Otp.updateOne(filter,{$inc:{attempts:1}});
   fail(401,'Incorrect, expired or already used code. Request a new code if needed.');

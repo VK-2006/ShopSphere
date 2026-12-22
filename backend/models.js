@@ -39,7 +39,7 @@ const Order = mongoose.model('Order', new Schema({
 const Otp = mongoose.model('Otp', new Schema({
   _id: String, challenge: {type:String,required:true}, email: String,
   purpose: {type:String,enum:['login','register']}, user: Schema.Types.ObjectId,
-  name: String, passwordHash: {type:String,select:false}, digest: {type:String,select:false},
+  name: String, passwordHash: {type:String,select:false}, loginProof: {type:String,select:false}, digest: {type:String,select:false},
   attempts: Number, expiresAt: {type:Date,index:{expires:0}}, nextSendAt: Date,
   consumed: {type:Boolean,default:false}
 }, {timestamps:true}));

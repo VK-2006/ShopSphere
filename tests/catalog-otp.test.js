@@ -36,13 +36,13 @@ test('OTP issue, cooldown, attempt limit, expiry and replay with mocked database
   Otp.updateOne=async(filter,update)=>{if(match(filter)){if(update.$inc)record.attempts+=update.$inc.attempts;Object.assign(record,update.$set||{})}};
   global.fetch=async(_url,options)=>{const mail=JSON.parse(options.body);code=mail.text.match(/\b\d{6}\b/)[0];return {ok:true}};
   try{
-    const issue=()=>otp.issue({email:'student@example.com',purpose:'login',user:'test'});
+    const issue=()=>otp.issue({email:'student@example.com',purpose:'login',user:'test',loginProof:'test-password-proof'});
     const a=await issue();assert.equal(a.otpRequired,true);assert.equal(a.code,undefined);assert.notEqual(record.digest,code);
     await assert.rejects(issue(),{status:429});
     await assert.rejects(otp.resend(a.challenge),{status:429});
     record.nextSendAt=new Date(0);
     const renewed=await otp.resend(a.challenge);
-    assert.notEqual(renewed.challenge,a.challenge);
+    assert.notEqual(renewed.challenge,a.challenge);assert.equal(record.loginProof,'test-password-proof');
     await assert.rejects(otp.verify(a.challenge,code),{status:401});
     await assert.rejects(otp.resend(a.challenge),{status:400});
     const wrong=code==='000000'?'111111':'000000';
