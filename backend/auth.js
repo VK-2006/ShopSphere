@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const otp = require('./otp');
 const { User, Session } = require('./models');
 const { DAYS, hash, cookieOptions, fail, accessToken, newSession, protect, publicUser, validEmail, validPassword } = require('./utils');
-router.get('/config', (req,res)=>res.json({emailOtp:otp.configured(),otpRequired:otp.required(),sessionPresent:Boolean(req.cookies.refresh)}));
+router.get('/config', (req,res)=>res.json({emailOtp:otp.configured(),otpRequired:otp.required(),otpDelivery:otp.deliveryMode(),sessionPresent:Boolean(req.cookies.refresh)}));
 router.post('/register', async (req, res) => {
   const { name, email, password } = req.body || {};
   if (typeof name !== 'string' || !name.trim() || name.length > 80 || !validEmail(email) || !validPassword(password)) fail(400, 'Enter a valid name, email and password (10+ characters, max 72 bytes)');

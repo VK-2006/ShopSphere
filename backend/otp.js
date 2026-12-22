@@ -1,23 +1,69 @@
 const crypto=require('node:crypto');
+const nodemailer=require('nodemailer');
 const {Otp}=require('./models');
 const {fail}=require('./utils');
 const TTL=5*60*1000, COOLDOWN=60*1000, MAX_ATTEMPTS=5;
-const configured=()=>Boolean(process.env.RESEND_API_KEY&&process.env.OTP_FROM_EMAIL);
-const required=()=>Boolean(process.env.OTP_REQUIRED==='true'||process.env.RESEND_API_KEY||process.env.OTP_FROM_EMAIL);
+// Explicit provider takes precedence; adding Gmail variables automatically selects
+// Gmail when no override is set. Partial configuration never bypasses OTP.
+function provider(){
+  const choice=(process.env.OTP_PROVIDER||'').trim().toLowerCase();
+  if(choice)return ['gmail','resend'].includes(choice)?choice:'invalid';
+  if(process.env.GMAIL_USER||process.env.GMAIL_APP_PASSWORD)return 'gmail';
+  if(process.env.RESEND_API_KEY||process.env.OTP_FROM_EMAIL)return 'resend';
+  return 'none';
+}
+const gmailUser=()=>String(process.env.GMAIL_USER||'').trim();
+const gmailPassword=()=>String(process.env.GMAIL_APP_PASSWORD||'').replace(/\s/g,'');
+const configured=()=>{
+  if(provider()==='gmail')return /^[^\s@]+@gmail\.com$/i.test(gmailUser())&&/^[a-zA-Z0-9]{16}$/.test(gmailPassword());
+  return provider()==='resend'&&Boolean(process.env.RESEND_API_KEY&&process.env.OTP_FROM_EMAIL);
+};
+const required=()=>process.env.OTP_REQUIRED==='true'||provider()!=='none';
+const testSender=()=>provider()==='resend'&&/@resend\.dev(?:>|$)/i.test(String(process.env.OTP_FROM_EMAIL||'').trim());
+function deliveryMode(){return !configured()?'unconfigured':testSender()?'resend-test':provider()}
 function digest(challenge,code){return crypto.createHmac('sha256',process.env.JWT_SECRET).update('shopsphere-otp:'+challenge+':'+code).digest('hex')}
 function validCode(code){return typeof code==='string'&&/^\d{6}$/.test(code)}
 function makeCode(){return String(crypto.randomInt(0,1000000)).padStart(6,'0')}
+let gmailTransport, gmailConfig;
+function getGmailTransport(){
+  const user=gmailUser(),pass=gmailPassword();
+  if(!gmailTransport||gmailConfig?.user!==user||gmailConfig?.pass!==pass){
+    gmailConfig={user,pass};
+    gmailTransport=nodemailer.createTransport({
+      host:'smtp.gmail.com',port:465,secure:true,
+      auth:{user,pass},
+      dnsTimeout:4000,connectionTimeout:6000,greetingTimeout:6000,socketTimeout:10000,
+      tls:{minVersion:'TLSv1.2'}
+    });
+  }
+  return gmailTransport;
+}
 async function sendMail(email,code){
+  const subject='Your ShopSphere verification code';
+  const text='Your ShopSphere code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, ignore this email.';
+  if(provider()==='gmail'){
+    try{
+      const info=await getGmailTransport().sendMail({from:{name:'ShopSphere',address:gmailUser()},to:email,subject,text});
+      if(!info.accepted?.length)throw Object.assign(new Error('Not accepted'),{code:'EENVELOPE'});
+      return;
+    }catch(e){
+      // Only log allowlisted error categories, never recipients, codes, credentials
+      // or SMTP diagnostic messages (which can contain personal information).
+      const kind=['EAUTH','ETIMEDOUT','ECONNECTION','ESOCKET','EDNS','EENVELOPE','EMESSAGE'].includes(e?.code)?e.code:'UNKNOWN';
+      console.warn('Gmail OTP delivery failed: '+kind);
+      fail(503,'Unable to send verification email. Please try again in a minute or contact support.');
+    }
+  }
   let response;
   try{response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({from:process.env.OTP_FROM_EMAIL,to:[email],subject:'Your ShopSphere verification code',text:'Your ShopSphere code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, ignore this email.'}),
+    body:JSON.stringify({from:process.env.OTP_FROM_EMAIL,to:[email],subject,text}),
     signal:AbortSignal.timeout(8000)
-  })}catch{fail(503,'Unable to send email. Try again later.')}
+  })}catch{console.warn('Resend OTP delivery request failed');fail(503,'Unable to send verification email. Please try again in a minute.')}
   if(!response.ok){
-    // Do not log recipient, OTP, response body or credentials.
     console.warn('Resend delivery rejected; HTTP status '+response.status);
-    fail(503,'Unable to send verification email. Please try again later.');
+    if(response.status===403&&testSender())fail(503,'Email delivery is in test mode. The store must configure a Gmail sender or a verified domain before all customers can register.');
+    fail(503,'Unable to send verification email. Please try again in a minute or contact support.');
   }
 }
 async function issue(data,previousChallenge){
@@ -48,4 +94,4 @@ async function verify(challenge,code){
   await Otp.updateOne(filter,{$inc:{attempts:1}});
   fail(401,'Incorrect, expired or already used code. Request a new code if needed.');
 }
-module.exports={configured,required,issue,resend,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};
+module.exports={configured,required,deliveryMode,issue,resend,verify,digest,makeCode,validCode,TTL,COOLDOWN,MAX_ATTEMPTS};

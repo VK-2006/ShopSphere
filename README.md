@@ -105,3 +105,28 @@ Existing users can use the new profile fields without a data migration. Support 
 - Catalog search is debounced, cached/prefetched results are reused, and requests time out with a visible message rather than hanging indefinitely. Mutations are not retried automatically after network errors.
 - Product cards, quick view, navigation, FAQs, progress and button interactions use CSS transform/opacity transitions and respect reduced-motion settings.
 - The checkout lease prevents simultaneous submissions, but does **not** turn the standalone-compatible compensation flow into a crash-atomic transaction. Production commerce would require transactions and durable idempotency.
+
+
+### Gmail SMTP without a custom domain (demo)
+
+ShopSphere now supports Gmail SMTP in addition to Resend. Use a dedicated Gmail
+account for this demo; enable two-step verification and generate an application
+password at https://myaccount.google.com/apppasswords. Do not use your normal
+Google password or paste the app password into chat or source code.
+
+Set these server-only variables in Vercel Project Settings → Environment Variables
+for Production, then redeploy:
+
+- `OTP_PROVIDER=gmail`
+- `GMAIL_USER` — the dedicated sender's full Gmail address
+- `GMAIL_APP_PASSWORD` — its 16-character app password (Secret)
+- `OTP_REQUIRED=true` — explicitly keeps verification mandatory
+
+Gmail is chosen when the Gmail variables are present, unless OTP_PROVIDER explicitly
+chooses another provider. Missing or malformed credentials fail closed. A sender
+account need not own a custom domain. SMTP sends are awaited over implicit TLS
+(port 465) and credentials stay on the server. Gmail can rate-limit or block
+automated sending and is intended here for small-scale demonstrations, not a
+guaranteed production transactional email service. For real customer traffic,
+prefer a verified transactional sender. Test actual delivery from Vercel before
+using this app with real accounts.
