@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { Types } = require('mongoose');
 const { randomUUID } = require('node:crypto');
 const { Product, User, Order, Contact } = require('./models');
+const { summaries, reviewRouter } = require('./reviews');
 const { protect, admin, fail, validEmail } = require('./utils');
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 router.get('/products', async (req, res) => {
@@ -19,12 +20,12 @@ router.get('/products', async (req, res) => {
     res.set('Cache-Control','public, max-age=5');
     res.set('Vercel-CDN-Cache-Control','public, s-maxage=30, stale-while-revalidate=30');
   }
-  res.json({ products, page, pages: Math.max(1, Math.ceil(total/12)), total });
+  res.json({ products: await summaries(products), page, pages: Math.max(1, Math.ceil(total/12)), total });
 });
 router.get('/products/:id', async (req,res) => {
   const product = await Product.findOne({ _id: req.params.id, active: true });
   if (!product) fail(404, 'Product not found');
-  res.json(product);
+  res.json((await summaries([product.toObject()]))[0]);
 });
 function productFields(body={}) {
   const {name, description, category, pricePaise, stock} = body;
@@ -48,6 +49,7 @@ router.post('/contact', require('express-rate-limit')({windowMs:15*60*1000,limit
   const entry=await Contact.create({name:name.trim(),email:email.trim().toLowerCase(),topic,message:message.trim()});
   res.status(201).json({reference:String(entry._id),message:'Your message has been saved to the support inbox.'});
 });
+router.use(reviewRouter);
 router.use(protect);
 router.get('/admin/contact',admin,async(req,res)=>{
   const page=Math.min(1000,Math.max(1,parseInt(req.query.page,10)||1));
@@ -97,7 +99,7 @@ router.post('/cart/:id/add',async(req,res)=>{
   if(!updated)fail(409,'Your bag would exceed the available stock. Check your bag and try again.');
   res.json({message:'Cart updated',bagCount:cartCount(updated)});
 });
-router.get('/wishlist', async (req,res) => {await req.user.populate('wishlist');res.json(req.user.wishlist)});
+router.get('/wishlist', async (req,res) => {await req.user.populate('wishlist');res.json(await summaries(req.user.wishlist.filter(Boolean).map(p=>p.toObject())))});
 router.put('/wishlist/:id', async (req,res) => {
   const p=await Product.findOne({_id:req.params.id,active:true}); if(!p) fail(404,'Product not found');
   await User.updateOne({_id:req.user.id},{$addToSet:{wishlist:p._id}}); res.json({message:'Saved'});

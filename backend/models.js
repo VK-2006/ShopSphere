@@ -48,4 +48,16 @@ const Contact = mongoose.model('Contact', new Schema({
   message: {type:String,required:true,trim:true,maxlength:2000},
   status: {type:String,enum:['new','resolved'],default:'new'}
 }, {timestamps:true}));
-module.exports = { User, Product, Session, Order, Otp, Contact };
+const reviewSchema = new Schema({
+  product: ref('Product'), user: ref('User'),
+  author: {type:String,required:true,maxlength:80},
+  rating: {type:Number,required:true,min:1,max:5,validate:Number.isInteger},
+  comment: {type:String,required:true,trim:true,minlength:10,maxlength:1500},
+  hidden: {type:Boolean,default:false},
+  helpful: [{type:Schema.Types.ObjectId,ref:'User'}],
+  reports: [{type:Schema.Types.ObjectId,ref:'User'}]
+}, {timestamps:true});
+reviewSchema.index({product:1,user:1},{unique:true});
+reviewSchema.index({product:1,hidden:1,createdAt:-1});
+const Review = mongoose.model('Review',reviewSchema);
+module.exports = { User, Product, Session, Order, Otp, Contact, Review };
