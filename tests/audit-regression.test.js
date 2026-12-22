@@ -50,3 +50,28 @@ test('all local HTML and CSS image, video, style and script references exist',()
     for(const ref of refs){if(/^(?:#|https?:|data:)/.test(ref)||ref==='/')continue;assert.ok(fs.existsSync(path.join('public',ref.split('?')[0])),file+' missing '+ref)}
   }
 });
+
+test('request works in browsers without AbortSignal.timeout, including public catalog requests',async()=>{
+  const code=source.slice(source.indexOf('let progressTimer;'),source.indexOf('// Every seeded SKU'));
+  let signal;
+  const c=vm.createContext({requests:0,AbortSignal:{},AbortController,setTimeout,clearTimeout,fetch:async(_url,options)=>{signal=options.signal;return {ok:true}}});
+  vm.runInContext(code,c);
+  assert.equal((await c.request('/api/products',{credentials:'omit'},true)).ok,true);
+  assert.ok(signal instanceof AbortSignal);assert.equal(signal.aborted,false);
+  assert.doesNotMatch(source.slice(source.indexOf('async function loadCatalog('),source.indexOf('function renderCatalog(')),/AbortSignal\.timeout/);
+});
+test('theme selection remains consistent even when storage reads or writes are blocked',async()=>{
+  let updates=0;
+  const c=vm.createContext({user:null,localStorage:{getItem(){return 'dark'},setItem(){throw Error('storage unavailable')}},updateUI(){updates++}});
+  vm.runInContext(source.slice(source.indexOf('let guestTheme;'),source.indexOf('function updateUI()')),c);
+  vm.runInContext(source.slice(source.indexOf('async function setTheme('),source.indexOf("$('profile-light').onclick")),c);
+  assert.equal(c.getGuestTheme(),'dark');await c.setTheme('light');assert.equal(c.getGuestTheme(),'light');assert.equal(updates,1);
+});
+test('cart decrement recovers to available stock rather than submitting an invalid quantity',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(source.slice(source.indexOf('function cartDecreaseQuantity('),source.indexOf('async function cart()')),c);
+  assert.equal(c.cartDecreaseQuantity(8,3),3);
+  assert.equal(c.cartDecreaseQuantity(3,10),2);
+  assert.equal(c.cartDecreaseQuantity(1,5),0);
+  assert.equal(c.cartDecreaseQuantity(5,0),0);
+});
